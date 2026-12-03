@@ -1,0 +1,199 @@
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8" />
+    <title>@ViewData["Title"] - Система нормоконтроля</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/loading-indicators.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+
+    <style>
+        .app-navbar .nav-link {
+            color: rgba(255,255,255,0.92) !important;
+        }
+
+            .app-navbar .nav-link:hover {
+                color: #fff !important;
+            }
+
+        body.modal-open .page-transition,
+        body.modal-open .card {
+            transform: none !important;
+        }
+    </style>
+</head>
+<body>
+    @{
+        var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
+        var currentAction = ViewContext.RouteData.Values["action"]?.ToString();
+
+        var isLoginPage =
+        string.Equals(currentController, "Account", StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(currentAction, "Login", StringComparison.OrdinalIgnoreCase);
+
+        bool isLoggedIn = Context.Session.GetString("UserName") != null;
+        string userName = Context.Session.GetString("UserName") ?? "Гость";
+        string userRole = Context.Session.GetString("UserRole") ?? "";
+        bool isAdmin = string.Equals(userRole, "Администратор", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(userRole, "Admin", StringComparison.OrdinalIgnoreCase);
+    }
+    <header>
+        <nav class="navbar navbar-expand-lg app-navbar navbar-dark shadow-sm">
+            <div class="container">
+                @if (isLoginPage)
+                {
+                    <div class="navbar-brand fw-semibold d-flex align-items-center text-white mb-0">
+                        <span class="brand-logo me-2">NC</span>
+                        <span>NormControl</span>
+                    </div>
+                }
+                else
+                {
+                    <a class="navbar-brand fw-semibold d-flex align-items-center text-white"
+                       asp-controller="Home" asp-action="Index">
+                        <span class="brand-logo me-2">NC</span>
+                        <span>NormControl</span>
+                    </a>
+                }
+
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse"
+                        data-bs-target="#mainNavbar" aria-controls="mainNavbar"
+                        aria-expanded="false" aria-label="Переключить навигацию">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+
+                <div class="collapse navbar-collapse" id="mainNavbar">
+                    @if (!isLoginPage)
+                    {
+                        <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+                            <li class="nav-item">
+                                <a class="nav-link d-flex align-items-center text-white"
+                                   asp-controller="Home" asp-action="Index">
+                                    <i data-feather="file-text" class="me-1"></i>Работы
+                                </a>
+                            </li>
+                            @if (isAdmin)
+                            {
+                                <li class="nav-item">
+                                    <a class="nav-link d-flex align-items-center text-white"
+                                       asp-controller="Admin" asp-action="Index">
+                                        <i data-feather="settings" class="me-1"></i>Администрирование
+                                    </a>
+                                </li>
+                            }
+                        </ul>
+                    }
+
+                    <div class="d-flex align-items-center gap-3">
+                        @if (!isLoginPage)
+                        {
+                            if (isLoggedIn)
+                            {
+                                <a asp-controller="Account"
+                                   asp-action="Index"
+                                   class="nav-link d-flex align-items-center text-white p-0 gap-2">
+
+                                    <div class="text-end d-none d-md-block">
+                                        <div class="small fw-semibold text-white">@userName</div>
+                                        <div class="small text-white-50">@userRole</div>
+                                    </div>
+
+                                    <div class="user-avatar">
+                                        @userName.Substring(0, 1)
+                                    </div>
+                                </a>
+
+                                <a asp-controller="Account"
+                                   asp-action="Logout"
+                                   class="btn btn-sm btn-outline-light d-flex align-items-center">
+                                    <i data-feather="log-out" class="me-1"></i> Выйти
+                                </a>
+                            }
+                            else
+                            {
+                                <a asp-controller="Account"
+                                   asp-action="Login"
+                                   class="btn btn-sm btn-outline-light d-flex align-items-center">
+                                    <i data-feather="log-in" class="me-1"></i> Войти
+                                </a>
+                            }
+                        }
+                    </div>
+
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <div class="app-background">
+        <div class="container py-4 app-container">
+            <main role="main" class="page-transition">
+                @RenderBody()
+            </main>
+        </div>
+    </div>
+
+    <footer class="app-footer mt-auto py-3">
+        <div class="container d-flex justify-content-between align-items-center small text-muted">
+            <span>&copy; @DateTime.Now.Year Система нормоконтроля пояснительных записок</span>
+        </div>
+    </footer>
+
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script src="~/lib/jquery-validation/dist/jquery.validate.min.js"></script>
+    <script src="~/lib/jquery-validation-unobtrusive/jquery.validate.unobtrusive.min.js"></script>
+
+    <script src="~/lib/feather-icons/feather.min.js"></script>
+
+    <script src="~/js/loading-indicators.js" asp-append-version="true"></script>
+
+    <script>
+        if (window.feather) feather.replace();
+
+        (function () {
+            const btn = document.getElementById('themeToggleBtn');
+            const body = document.body;
+            const THEME_KEY = 'nc-theme';
+
+            function applyTheme(theme) {
+                if (theme === 'dark') {
+                    body.classList.add('dark-theme');
+                    if (btn) {
+                        btn.innerHTML = '<i data-feather="sun"></i><span class="d-none d-md-inline">Светлая тема</span>';
+                        if (window.feather) feather.replace();
+                    }
+                } else {
+                    body.classList.remove('dark-theme');
+                    if (btn) {
+                        btn.innerHTML = '<i data-feather="moon"></i><span class="d-none d-md-inline">Тёмная тема</span>';
+                        if (window.feather) feather.replace();
+                    }
+                }
+            }
+
+            const saved = localStorage.getItem(THEME_KEY) || 'light';
+            applyTheme(saved);
+
+            if (btn) {
+                btn.addEventListener('click', function () {
+                    const current = body.classList.contains('dark-theme') ? 'dark' : 'light';
+                    const next = current === 'dark' ? 'light' : 'dark';
+                    localStorage.setItem(THEME_KEY, next);
+                    applyTheme(next);
+                });
+            }
+        })();
+    </script>
+
+    @RenderSection("Scripts", required: false)
+
+    @RenderSection("Modals", required: false)
+
+</body>
+</html>

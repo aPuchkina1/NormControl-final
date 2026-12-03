@@ -1,0 +1,1223 @@
+@model NormControlWebApp.Models.AdminTemplatesPageViewModel
+
+@{
+    ViewData["Title"] = "Конструктор шаблонов";
+    var message = TempData["Message"] as string;
+
+    var orderedCategories = Model.Categories
+        .OrderBy(x => x.Name == "Общие" ? 0 : 1)
+        .ThenBy(x => x.Name)
+        .ToList();
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h1 class="h4 mb-0 d-flex align-items-center">
+            <i data-feather="edit-3" class="me-2"></i>
+            Конструктор шаблонов
+        </h1>
+        <div class="text-muted small">Управление категориями и шаблонами замечаний</div>
+    </div>
+    <a class="btn btn-outline-secondary btn-sm d-flex align-items-center"
+       asp-controller="Admin"
+       asp-action="Index">
+        <i data-feather="arrow-left" class="me-1"></i> В админку
+    </a>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <div class="alert alert-info shadow-sm mb-3">
+        @message
+    </div>
+}
+
+<div class="row g-3 mb-3">
+    <div class="col-lg-7">
+        <div class="card shadow-sm h-100">
+            <div class="card-header py-2">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="fw-semibold d-flex align-items-center">
+                        <i data-feather="folder" class="me-1"></i>
+                        Категории и шаблоны
+                    </span>
+
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-sm btn-outline-primary d-flex align-items-center"
+                                type="button"
+                                data-bs-toggle="modal"
+                                data-bs-target="#createCategoryModal">
+                            <i data-feather="folder-plus" class="me-1"></i> Категория
+                        </button>
+
+                        <button class="btn btn-sm btn-primary d-flex align-items-center"
+                                type="button"
+                                id="openCreateTemplateModalBtn"
+                                data-bs-toggle="modal"
+                                data-bs-target="#createTemplateModal">
+                            <i data-feather="plus" class="me-1"></i> Шаблон
+                        </button>
+                    </div>
+                </div>
+
+                <div class="row g-2 align-items-center">
+                    <div class="col-md-4">
+                        <input type="text"
+                               id="templateSearchInput"
+                               class="form-control form-control-sm"
+                               placeholder="Поиск по названию шаблона" />
+                    </div>
+                    <div class="col-md-3">
+                        <select id="templateCategoryFilter" class="form-select form-select-sm category-select">
+                            <option value="">Все категории</option>
+                            @foreach (var category in orderedCategories)
+                            {
+                                <option value="@category.Name">@category.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <select id="categorySortSelect" class="form-select form-select-sm sort-select">
+                            <option value="default">Категории: по умолчанию</option>
+                            <option value="name-asc">Категории: А-Я</option>
+                            <option value="name-desc">Категории: Я-А</option>
+                            <option value="count-desc">Категории: больше шаблонов</option>
+                            <option value="count-asc">Категории: меньше шаблонов</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <select id="templateSortSelect" class="form-select form-select-sm sort-select">
+                            <option value="name-asc">Шаблоны: А-Я</option>
+                            <option value="name-desc">Шаблоны: Я-А</option>
+                            <option value="active-first">Шаблоны: активные сверху</option>
+                            <option value="inactive-first">Шаблоны: неактивные сверху</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="row g-2 align-items-center mt-1">
+                    <div class="col-md-12">
+                        <div class="form-check form-switch d-flex justify-content-end align-items-center h-100">
+                            <input class="form-check-input me-2"
+                                   type="checkbox"
+                                   id="dragModeToggle" />
+                            <label class="form-check-label small fw-semibold" for="dragModeToggle">
+                                Режим перетаскивания
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="small text-muted mt-2 d-none" id="dragModeHint">
+                    Режим перетаскивания включён. Перемещайте шаблоны между категориями.
+                </div>
+            </div>
+
+            <div class="card-body p-0 templates-left-card-body">
+                @if (orderedCategories.Any())
+                {
+                    <div class="accordion accordion-flush" id="categoriesAccordion">
+                        @foreach (var category in orderedCategories)
+                        {
+                            var templatesCount = Model.Templates.Count(x => x.TemplateCategoryId == category.Id);
+                            var categoryTemplates = Model.Templates
+                            .Where(x => x.TemplateCategoryId == category.Id)
+                            .OrderBy(x => x.Title)
+                            .ToList();
+
+                            var collapseId = $"categoryCollapse_{category.Id}";
+                            var headingId = $"categoryHeading_{category.Id}";
+                            var editModalId = $"editCategoryModal_{category.Id}";
+                            var isDefaultCategory = category.Name == "Общие";
+
+                            <div class="accordion-item category-group"
+                                 data-group-category="@category.Name"
+                                 data-group-category-id="@category.Id"
+                                 data-group-count="@templatesCount">
+                                <h2 class="accordion-header d-flex align-items-stretch" id="@headingId">
+                                    <button class="accordion-button collapsed category-drop-zone"
+                                            type="button"
+                                            data-bs-toggle="collapse"
+                                            data-bs-target="#@collapseId"
+                                            aria-expanded="false"
+                                            aria-controls="@collapseId">
+                                        <div class="d-flex flex-column w-100">
+                                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                                <span class="fw-semibold category-title-text">@category.Name</span>
+
+                                                @if (isDefaultCategory)
+                                                {
+                                                    <span class="badge bg-light text-dark border">
+                                                        Системная
+                                                    </span>
+                                                }
+                                            </div>
+
+                                            <div class="small text-muted mt-1 category-visible-count">
+                                                Шаблонов: @templatesCount
+                                            </div>
+                                        </div>
+                                    </button>
+
+                                    <div class="d-flex align-items-center gap-2 pe-3 category-actions">
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-secondary"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#@editModalId"
+                                                title="Изменить категорию">
+                                            <i data-feather="edit-2"></i>
+                                        </button>
+
+                                        @if (isDefaultCategory)
+                                        {
+                                            <button type="button"
+                                                    class="btn btn-sm btn-outline-secondary"
+                                                    disabled
+                                                    title="Категорию Общие нельзя удалить">
+                                                <i data-feather="trash-2"></i>
+                                            </button>
+                                        }
+                                        else
+                                        {
+                                            <form method="post"
+                                                  asp-controller="Admin"
+                                                  asp-action="DeleteCategory"
+                                                  class="d-inline delete-category-form">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="id" value="@category.Id" />
+                                                <input type="hidden" name="categoryName" value="@category.Name" />
+                                                <input type="hidden" name="templatesCount" value="@templatesCount" />
+                                                <button type="submit"
+                                                        class="btn btn-sm btn-outline-danger"
+                                                        title="Удалить категорию">
+                                                    <i data-feather="trash-2"></i>
+                                                </button>
+                                            </form>
+                                        }
+                                    </div>
+                                </h2>
+
+                                <div id="@collapseId"
+                                     class="accordion-collapse collapse"
+                                     aria-labelledby="@headingId">
+                                    <div class="accordion-body p-0 template-section-divider">
+                                        <div class="list-group list-group-flush category-template-list">
+                                            @if (categoryTemplates.Any())
+                                            {
+                                                foreach (var template in categoryTemplates)
+                                                {
+                                                    <button type="button"
+                                                            class="list-group-item list-group-item-action template-row border-0 text-start"
+                                                            draggable="false"
+                                                            data-template-id="@template.Id"
+                                                            data-template-title="@template.Title"
+                                                            data-template-body="@template.Body"
+                                                            data-template-category="@template.TemplateCategoryName"
+                                                            data-template-category-id="@template.TemplateCategoryId"
+                                                            data-template-active="@(template.IsActive ? "true" : "false")">
+                                                        <div class="d-flex justify-content-between align-items-start gap-2">
+                                                            <div class="d-flex align-items-start gap-2">
+                                                                <span class="template-row-marker"></span>
+                                                                <div>
+                                                                    <div class="fw-semibold template-title-text">@template.Title</div>
+                                                                </div>
+                                                            </div>
+                                                            <div>
+                                                                @if (template.IsActive)
+                                                                {
+                                                                    <span class="status-pill on">Вкл</span>
+                                                                }
+                                                                else
+                                                                {
+                                                                    <span class="status-pill off">Выкл</span>
+                                                                }
+                                                            </div>
+                                                        </div>
+                                                    </button>
+                                                }
+                                            }
+                                            else
+                                            {
+                                                <div class="px-3 py-3 text-muted small category-empty-state">
+                                                    В этой категории пока нет шаблонов
+                                                </div>
+                                            }
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+
+                    <div id="templatesFilteredEmptyState" class="text-center py-4 text-muted d-none">
+                        По выбранным параметрам шаблоны не найдены
+                    </div>
+                }
+                else
+                {
+                    <div class="text-center py-4 text-muted">
+                        Категории пока не добавлены
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card shadow-sm">
+            <div class="card-header py-2 d-flex justify-content-between align-items-center">
+                <span class="fw-semibold d-flex align-items-center">
+                    <i data-feather="eye" class="me-1"></i>
+                    Превью шаблона
+                </span>
+
+                <div class="d-flex gap-2 preview-view-actions" id="previewViewActions">
+                    @if (Model.SelectedTemplateId.HasValue)
+                    {
+                        <button type="button"
+                                class="btn btn-sm btn-outline-secondary"
+                                id="previewStartEditBtn"
+                                title="Редактировать шаблон">
+                            <i data-feather="edit-2"></i>
+                        </button>
+
+                        <form method="post"
+                              asp-controller="Admin"
+                              asp-action="DeleteTemplate"
+                              class="d-inline delete-template-form"
+                              id="previewDeleteForm">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" id="previewDeleteTemplateId" value="@Model.SelectedTemplateId.Value" />
+                            <input type="hidden" name="templateTitle" id="previewDeleteTemplateTitle" value="@Model.SelectedTemplateTitle" />
+                            <button type="submit"
+                                    class="btn btn-sm btn-outline-danger"
+                                    title="Удалить шаблон">
+                                <i data-feather="trash-2"></i>
+                            </button>
+                        </form>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn btn-sm btn-outline-secondary" disabled>
+                            <i data-feather="edit-2"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" disabled>
+                            <i data-feather="trash-2"></i>
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <div class="card-body preview-panel-body">
+                <div id="previewViewMode">
+                    <div class="mb-2 d-flex align-items-center gap-2 flex-wrap">
+                        <span class="badge bg-primary" id="previewCategory">
+                            @(string.IsNullOrWhiteSpace(Model.SelectedTemplateCategoryName) ? "Без категории" : Model.SelectedTemplateCategoryName)
+                        </span>
+
+                        @if (Model.SelectedTemplateIsActive)
+                        {
+                            <span class="status-pill on preview-status-pill" id="previewStatus">Вкл</span>
+                        }
+                        else
+                        {
+                            <span class="status-pill off preview-status-pill" id="previewStatus">Выкл</span>
+                        }
+                    </div>
+
+                    <h6 class="fw-semibold mb-2" id="previewTitle">
+                        @(string.IsNullOrWhiteSpace(Model.SelectedTemplateTitle) ? "Шаблон не выбран" : Model.SelectedTemplateTitle)
+                    </h6>
+
+                    <p class="small mb-0" id="previewBody" style="white-space: pre-wrap;">
+                        @(string.IsNullOrWhiteSpace(Model.SelectedTemplateBody) ? "Выберите шаблон в списке слева." : Model.SelectedTemplateBody)
+                    </p>
+
+                    <div class="small text-muted mt-3">
+                        Для быстрого переноса шаблонов между категориями включите режим перетаскивания.
+                    </div>
+                </div>
+
+                <div id="previewEditMode" class="preview-mode-hidden">
+                    <form method="post"
+                          asp-controller="Admin"
+                          asp-action="UpdateTemplate"
+                          id="previewEditForm"
+                          class="preview-edit-form">
+                        @Html.AntiForgeryToken()
+
+                        <input type="hidden" name="Id" id="previewEditTemplateId" value="@Model.SelectedTemplateId" />
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small">Название шаблона</label>
+                            <input type="text"
+                                   name="Title"
+                                   id="previewEditTitle"
+                                   class="form-control form-control-sm"
+                                   value="@Model.SelectedTemplateTitle"
+                                   required />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small">Категория</label>
+                            <select name="TemplateCategoryId"
+                                    id="previewEditCategoryId"
+                                    class="form-select form-select-sm category-select"
+                                    required>
+                                @foreach (var category in orderedCategories)
+                                {
+                                    if (Model.SelectedTemplateCategoryName == category.Name)
+                                    {
+                                        <option value="@category.Id" selected>@category.Name</option>
+                                    }
+                                    else
+                                    {
+                                        <option value="@category.Id">@category.Name</option>
+                                    }
+                                }
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small">Текст шаблона</label>
+                            <textarea name="Body"
+                                      id="previewEditBody"
+                                      class="form-control form-control-sm"
+                                      rows="8"
+                                      required>@Model.SelectedTemplateBody</textarea>
+                        </div>
+
+                        <div class="status-switch-wrap">
+                            <div class="form-check form-switch">
+                                @if (Model.SelectedTemplateIsActive)
+                                {
+                                    <input class="form-check-input"
+                                           type="checkbox"
+                                           name="isActive"
+                                           value="true"
+                                           checked
+                                           id="previewEditIsActive" />
+                                }
+                                else
+                                {
+                                    <input class="form-check-input"
+                                           type="checkbox"
+                                           name="isActive"
+                                           value="true"
+                                           id="previewEditIsActive" />
+                                }
+                            </div>
+                            <span id="previewEditStatusText" class="status-switch-label-on">
+                                Активен
+                            </span>
+                        </div>
+
+                        <div class="preview-footer-actions d-flex justify-content-end gap-2">
+                            <button type="button"
+                                    class="btn btn-outline-secondary btn-sm"
+                                    id="previewCancelEditBtn">
+                                Отмена
+                            </button>
+                            <button type="submit"
+                                    form="previewEditForm"
+                                    class="btn btn-primary btn-sm">
+                                Сохранить
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<form method="post"
+      asp-controller="Admin"
+      asp-action="MoveTemplateToCategory"
+      id="moveTemplateForm"
+      class="d-none">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="templateId" id="moveTemplateId" />
+    <input type="hidden" name="targetCategoryId" id="moveTargetCategoryId" />
+</form>
+
+@section Modals {
+    <div class="modal fade" id="createCategoryModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <form method="post" asp-controller="Admin" asp-action="CreateCategory">
+                    @Html.AntiForgeryToken()
+
+                    <div class="modal-header">
+                        <h5 class="modal-title">Добавление категории</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+                    </div>
+
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small">Название категории</label>
+                            <input type="text"
+                                   name="Name"
+                                   class="form-control form-control-sm"
+                                   placeholder="Например, Оформление"
+                                   required />
+                        </div>
+                    </div>
+
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">
+                            Отмена
+                        </button>
+                        <button type="submit" class="btn btn-primary btn-sm">
+                            Сохранить
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    @foreach (var category in orderedCategories)
+    {
+        var editModalId = $"editCategoryModal_{category.Id}";
+        var isDefaultCategory = category.Name == "Общие";
+
+        <div class="modal fade" id="@editModalId" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <form method="post" asp-controller="Admin" asp-action="UpdateCategory">
+                        @Html.AntiForgeryToken()
+
+                        <div class="modal-header">
+                            <h5 class="modal-title">Редактирование категории</h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+                        </div>
+
+                        <div class="modal-body">
+                            <input type="hidden" name="id" value="@category.Id" />
+
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold small">Название категории</label>
+                                <input type="text"
+                                       name="name"
+                                       value="@category.Name"
+                                       class="form-control form-control-sm"
+                                       required />
+                            </div>
+
+                            @if (isDefaultCategory)
+                            {
+                                <div class="alert alert-light border small mb-0">
+                                    Категория «Общие» является системной. Её нельзя удалить или переименовать.
+                                </div>
+                            }
+                        </div>
+
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">
+                                Отмена
+                            </button>
+
+                            @if (isDefaultCategory)
+                            {
+                                <button type="submit" class="btn btn-primary btn-sm" disabled>
+                                    Сохранить изменения
+                                </button>
+                            }
+                            else
+                            {
+                                <button type="submit" class="btn btn-primary btn-sm">
+                                    Сохранить изменения
+                                </button>
+                            }
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    }
+
+    <div class="modal fade" id="createTemplateModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <form method="post" asp-controller="Admin" asp-action="CreateTemplate">
+                    @Html.AntiForgeryToken()
+
+                    <div class="modal-header">
+                        <h5 class="modal-title">Добавление шаблона</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+                    </div>
+
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small">Название шаблона</label>
+                            <input type="text"
+                                   name="Title"
+                                   class="form-control form-control-sm"
+                                   required />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small">Категория</label>
+                            <select name="TemplateCategoryId"
+                                    id="createTemplateCategoryId"
+                                    class="form-select form-select-sm category-select"
+                                    required>
+                                @foreach (var category in orderedCategories)
+                                {
+                                    if (Model.TemplateForm.TemplateCategoryId == category.Id)
+                                    {
+                                        <option value="@category.Id" selected>@category.Name</option>
+                                    }
+                                    else
+                                    {
+                                        <option value="@category.Id">@category.Name</option>
+                                    }
+                                }
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small">Текст шаблона</label>
+                            <textarea name="Body"
+                                      class="form-control form-control-sm"
+                                      rows="8"
+                                      required></textarea>
+                        </div>
+
+                        <div class="status-switch-wrap">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input"
+                                       type="checkbox"
+                                       name="isActive"
+                                       value="true"
+                                       checked
+                                       id="createTemplateIsActive" />
+                            </div>
+                            <span id="createTemplateStatusText" class="status-switch-label-on">
+                                Активен
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">
+                            Отмена
+                        </button>
+                        <button type="submit" class="btn btn-primary btn-sm">
+                            Сохранить
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script>
+        const templateRows = document.querySelectorAll('.template-row');
+        const previewTitle = document.getElementById('previewTitle');
+        const previewBody = document.getElementById('previewBody');
+        const previewCategory = document.getElementById('previewCategory');
+        const previewStatus = document.getElementById('previewStatus');
+        const previewDeleteTemplateId = document.getElementById('previewDeleteTemplateId');
+        const previewDeleteTemplateTitle = document.getElementById('previewDeleteTemplateTitle');
+        const moveTemplateForm = document.getElementById('moveTemplateForm');
+        const moveTemplateId = document.getElementById('moveTemplateId');
+        const moveTargetCategoryId = document.getElementById('moveTargetCategoryId');
+        const dragModeToggle = document.getElementById('dragModeToggle');
+        const dragModeHint = document.getElementById('dragModeHint');
+        const templateSearchInput = document.getElementById('templateSearchInput');
+        const templateCategoryFilter = document.getElementById('templateCategoryFilter');
+        const categorySortSelect = document.getElementById('categorySortSelect');
+        const templateSortSelect = document.getElementById('templateSortSelect');
+        const categoryGroups = document.querySelectorAll('.category-group');
+        const templatesFilteredEmptyState = document.getElementById('templatesFilteredEmptyState');
+        const openCreateTemplateModalBtn = document.getElementById('openCreateTemplateModalBtn');
+        const createTemplateCategoryId = document.getElementById('createTemplateCategoryId');
+
+        const previewViewMode = document.getElementById('previewViewMode');
+        const previewEditMode = document.getElementById('previewEditMode');
+        const previewViewActions = document.getElementById('previewViewActions');
+        const previewStartEditBtn = document.getElementById('previewStartEditBtn');
+
+        const previewEditTemplateId = document.getElementById('previewEditTemplateId');
+        const previewEditTitle = document.getElementById('previewEditTitle');
+        const previewEditCategoryId = document.getElementById('previewEditCategoryId');
+        const previewEditBody = document.getElementById('previewEditBody');
+        const previewEditIsActive = document.getElementById('previewEditIsActive');
+        const previewEditStatusText = document.getElementById('previewEditStatusText');
+
+        const createTemplateIsActive = document.getElementById('createTemplateIsActive');
+        const createTemplateStatusText = document.getElementById('createTemplateStatusText');
+
+        const DRAG_MODE_STORAGE_KEY = 'templatesDragModeEnabled';
+        const OPEN_CATEGORIES_STORAGE_KEY = 'templatesOpenCategories';
+        const SELECTED_TEMPLATE_STORAGE_KEY = 'selectedTemplateId';
+        const TEMPLATE_SEARCH_STORAGE_KEY = 'templatesSearchValue';
+        const TEMPLATE_CATEGORY_FILTER_STORAGE_KEY = 'templatesCategoryFilterValue';
+        const CATEGORY_SORT_STORAGE_KEY = 'templatesCategorySortValue';
+        const TEMPLATE_SORT_STORAGE_KEY = 'templatesTemplateSortValue';
+
+        let draggedTemplateId = '';
+        let draggedTemplateCategoryId = '';
+        let dragModeEnabled = false;
+        let selectedCategoryId = '';
+
+        function updateSwitchLabel(checkbox, labelElement) {
+            if (!checkbox || !labelElement) return;
+
+            if (checkbox.checked) {
+                labelElement.textContent = 'Активен';
+                labelElement.className = 'status-switch-label-on';
+            } else {
+                labelElement.textContent = 'Неактивен';
+                labelElement.className = 'status-switch-label-off';
+            }
+        }
+
+        function saveFilterAndSortState() {
+            if (templateSearchInput) {
+                localStorage.setItem(TEMPLATE_SEARCH_STORAGE_KEY, templateSearchInput.value || '');
+            }
+
+            if (templateCategoryFilter) {
+                localStorage.setItem(TEMPLATE_CATEGORY_FILTER_STORAGE_KEY, templateCategoryFilter.value || '');
+            }
+
+            if (categorySortSelect) {
+                localStorage.setItem(CATEGORY_SORT_STORAGE_KEY, categorySortSelect.value || 'default');
+            }
+
+            if (templateSortSelect) {
+                localStorage.setItem(TEMPLATE_SORT_STORAGE_KEY, templateSortSelect.value || 'name-asc');
+            }
+        }
+
+        function restoreFilterAndSortState() {
+            if (templateSearchInput) {
+                templateSearchInput.value = localStorage.getItem(TEMPLATE_SEARCH_STORAGE_KEY) || '';
+            }
+
+            if (templateCategoryFilter) {
+                templateCategoryFilter.value = localStorage.getItem(TEMPLATE_CATEGORY_FILTER_STORAGE_KEY) || '';
+            }
+
+            if (categorySortSelect) {
+                categorySortSelect.value = localStorage.getItem(CATEGORY_SORT_STORAGE_KEY) || 'default';
+            }
+
+            if (templateSortSelect) {
+                templateSortSelect.value = localStorage.getItem(TEMPLATE_SORT_STORAGE_KEY) || 'name-asc';
+            }
+        }
+
+        function getOpenCategoryIds() {
+            try {
+                const raw = localStorage.getItem(OPEN_CATEGORIES_STORAGE_KEY);
+                if (!raw) return [];
+                const parsed = JSON.parse(raw);
+                return Array.isArray(parsed) ? parsed : [];
+            } catch {
+                return [];
+            }
+        }
+
+        function saveOpenCategoryIds(ids) {
+            localStorage.setItem(OPEN_CATEGORIES_STORAGE_KEY, JSON.stringify(ids));
+        }
+
+        function collectOpenCategoryIds() {
+            const ids = [];
+
+            document.querySelectorAll('.category-group').forEach(group => {
+                const categoryId = group.getAttribute('data-group-category-id') || '';
+                const collapseElement = group.querySelector('.accordion-collapse');
+
+                if (categoryId && collapseElement && collapseElement.classList.contains('show')) {
+                    ids.push(categoryId);
+                }
+            });
+
+            saveOpenCategoryIds(ids);
+        }
+
+        function restoreOpenCategories() {
+            const openIds = getOpenCategoryIds();
+
+            document.querySelectorAll('.category-group').forEach(group => {
+                const categoryId = group.getAttribute('data-group-category-id') || '';
+                const collapseElement = group.querySelector('.accordion-collapse');
+
+                if (!collapseElement || !categoryId) return;
+
+                if (openIds.includes(categoryId)) {
+                    collapseElement.classList.add('show');
+                } else {
+                    collapseElement.classList.remove('show');
+                }
+            });
+        }
+
+        function setDragModeState(isEnabled) {
+            dragModeEnabled = isEnabled;
+
+            document.querySelectorAll('.template-row').forEach(row => {
+                row.setAttribute('draggable', isEnabled ? 'true' : 'false');
+                row.classList.toggle('drag-enabled', isEnabled);
+            });
+
+            if (dragModeHint) {
+                dragModeHint.classList.toggle('d-none', !isEnabled);
+            }
+
+            if (dragModeToggle) {
+                dragModeToggle.checked = isEnabled;
+            }
+
+            localStorage.setItem(DRAG_MODE_STORAGE_KEY, isEnabled ? 'true' : 'false');
+            clearDropZones();
+        }
+
+        function switchToViewMode() {
+            if (previewViewMode) previewViewMode.classList.remove('preview-mode-hidden');
+            if (previewEditMode) previewEditMode.classList.add('preview-mode-hidden');
+            if (previewViewActions) previewViewActions.classList.remove('preview-mode-hidden');
+        }
+
+        function switchToEditMode() {
+            if (previewViewMode) previewViewMode.classList.add('preview-mode-hidden');
+            if (previewEditMode) previewEditMode.classList.remove('preview-mode-hidden');
+            if (previewViewActions) previewViewActions.classList.add('preview-mode-hidden');
+        }
+
+        function updatePreview(templateRow) {
+            const templateId = templateRow.getAttribute('data-template-id') || '';
+            const title = templateRow.getAttribute('data-template-title') || 'Шаблон не выбран';
+            const body = templateRow.getAttribute('data-template-body') || '';
+            const category = templateRow.getAttribute('data-template-category') || 'Без категории';
+            const categoryId = templateRow.getAttribute('data-template-category-id') || '';
+            const isActive = (templateRow.getAttribute('data-template-active') || '').toLowerCase() === 'true';
+
+            if (templateId) {
+                localStorage.setItem(SELECTED_TEMPLATE_STORAGE_KEY, templateId);
+            }
+
+            selectedCategoryId = categoryId;
+
+            document.querySelectorAll('.template-row').forEach(x => x.classList.remove('active'));
+            templateRow.classList.add('active');
+
+            if (previewTitle) previewTitle.textContent = title;
+            if (previewBody) previewBody.textContent = body || 'Текст шаблона отсутствует.';
+            if (previewCategory) previewCategory.textContent = category;
+
+            if (previewStatus) {
+                previewStatus.textContent = isActive ? 'Вкл' : 'Выкл';
+                previewStatus.className = isActive ? 'status-pill on preview-status-pill' : 'status-pill off preview-status-pill';
+            }
+
+            if (previewDeleteTemplateId) previewDeleteTemplateId.value = templateId;
+            if (previewDeleteTemplateTitle) previewDeleteTemplateTitle.value = title;
+
+            if (previewEditTemplateId) previewEditTemplateId.value = templateId;
+            if (previewEditTitle) previewEditTitle.value = title;
+            if (previewEditBody) previewEditBody.value = body;
+            if (previewEditCategoryId) previewEditCategoryId.value = categoryId;
+            if (previewEditIsActive) {
+                previewEditIsActive.checked = isActive;
+                updateSwitchLabel(previewEditIsActive, previewEditStatusText);
+            }
+
+            switchToViewMode();
+        }
+
+        function getTemplateRows() {
+            return Array.from(document.querySelectorAll('.template-row'));
+        }
+
+        function getCategoryGroups() {
+            return Array.from(document.querySelectorAll('.category-group'));
+        }
+
+        function sortCategories() {
+            const mode = categorySortSelect ? categorySortSelect.value : 'default';
+            const container = document.getElementById('categoriesAccordion');
+            if (!container) return;
+
+            const groups = getCategoryGroups();
+
+            groups.sort((a, b) => {
+                const aName = (a.getAttribute('data-group-category') || '').trim();
+                const bName = (b.getAttribute('data-group-category') || '').trim();
+                const aCount = parseInt(a.getAttribute('data-group-count') || '0');
+                const bCount = parseInt(b.getAttribute('data-group-count') || '0');
+
+                if (mode === 'name-asc') return aName.localeCompare(bName, 'ru');
+                if (mode === 'name-desc') return bName.localeCompare(aName, 'ru');
+                if (mode === 'count-desc') return bCount - aCount || aName.localeCompare(bName, 'ru');
+                if (mode === 'count-asc') return aCount - bCount || aName.localeCompare(bName, 'ru');
+
+                const aDefault = aName === 'Общие' ? 0 : 1;
+                const bDefault = bName === 'Общие' ? 0 : 1;
+                return aDefault - bDefault || aName.localeCompare(bName, 'ru');
+            });
+
+            groups.forEach(group => container.appendChild(group));
+        }
+
+        function sortTemplates() {
+            const mode = templateSortSelect ? templateSortSelect.value : 'name-asc';
+
+            getCategoryGroups().forEach(group => {
+                const list = group.querySelector('.category-template-list');
+                if (!list) return;
+
+                const rows = Array.from(list.querySelectorAll('.template-row'));
+
+                rows.sort((a, b) => {
+                    const aTitle = (a.getAttribute('data-template-title') || '').trim();
+                    const bTitle = (b.getAttribute('data-template-title') || '').trim();
+                    const aActive = (a.getAttribute('data-template-active') || '').toLowerCase() === 'true';
+                    const bActive = (b.getAttribute('data-template-active') || '').toLowerCase() === 'true';
+
+                    if (mode === 'name-desc') {
+                        return bTitle.localeCompare(aTitle, 'ru');
+                    }
+
+                    if (mode === 'active-first') {
+                        if (aActive !== bActive) return aActive ? -1 : 1;
+                        return aTitle.localeCompare(bTitle, 'ru');
+                    }
+
+                    if (mode === 'inactive-first') {
+                        if (aActive !== bActive) return aActive ? 1 : -1;
+                        return aTitle.localeCompare(bTitle, 'ru');
+                    }
+
+                    return aTitle.localeCompare(bTitle, 'ru');
+                });
+
+                rows.forEach(row => list.appendChild(row));
+            });
+        }
+
+        function bindTemplateEvents() {
+            getTemplateRows().forEach(row => {
+                if (row.dataset.bound === 'true') return;
+                row.dataset.bound = 'true';
+
+                row.addEventListener('click', function () {
+                    updatePreview(this);
+                });
+
+                row.addEventListener('dragstart', function (event) {
+                    if (!dragModeEnabled) {
+                        event.preventDefault();
+                        return;
+                    }
+
+                    collectOpenCategoryIds();
+
+                    draggedTemplateId = this.getAttribute('data-template-id') || '';
+                    draggedTemplateCategoryId = this.getAttribute('data-template-category-id') || '';
+                    this.classList.add('dragging');
+
+                    if (event.dataTransfer) {
+                        event.dataTransfer.effectAllowed = 'move';
+                        event.dataTransfer.setData('text/plain', draggedTemplateId);
+                    }
+                });
+
+                row.addEventListener('dragend', function () {
+                    this.classList.remove('dragging');
+                    clearDropZones();
+                });
+            });
+        }
+
+        function applyTemplateFilters() {
+            const searchValue = (templateSearchInput?.value || '').trim().toLowerCase();
+            const categoryValue = (templateCategoryFilter?.value || '').trim().toLowerCase();
+
+            let visibleTemplatesCount = 0;
+
+            getCategoryGroups().forEach(group => {
+                const groupCategory = (group.getAttribute('data-group-category') || '').toLowerCase();
+                const rows = group.querySelectorAll('.template-row');
+                const emptyState = group.querySelector('.category-empty-state');
+                const collapseElement = group.querySelector('.accordion-collapse');
+                const countElement = group.querySelector('.category-visible-count');
+
+                let visibleInGroup = 0;
+
+                rows.forEach(row => {
+                    const title = (row.getAttribute('data-template-title') || '').toLowerCase();
+                    const category = (row.getAttribute('data-template-category') || '').toLowerCase();
+
+                    const matchesSearch = !searchValue || title.includes(searchValue);
+                    const matchesCategory = !categoryValue || category === categoryValue || groupCategory === categoryValue;
+
+                    const isVisible = matchesSearch && matchesCategory;
+
+                    row.style.display = isVisible ? '' : 'none';
+
+                    if (isVisible) {
+                        visibleInGroup++;
+                        visibleTemplatesCount++;
+                    }
+                });
+
+                if (countElement) {
+                    countElement.textContent = `Шаблонов: ${visibleInGroup}`;
+                }
+
+                if (emptyState) {
+                    emptyState.style.display = visibleInGroup === 0 ? '' : 'none';
+                }
+
+                const showGroup = visibleInGroup > 0 || (!searchValue && !categoryValue);
+                group.style.display = showGroup ? '' : 'none';
+
+                if (showGroup && (searchValue || categoryValue) && visibleInGroup > 0 && collapseElement) {
+                    collapseElement.classList.add('show');
+                }
+            });
+
+            if (templatesFilteredEmptyState) {
+                templatesFilteredEmptyState.classList.toggle('d-none', visibleTemplatesCount > 0);
+            }
+        }
+
+        function clearDropZones() {
+            getCategoryGroups().forEach(group => {
+                const headerButton = group.querySelector('.category-drop-zone');
+                if (headerButton) {
+                    headerButton.classList.remove('drop-target');
+                }
+            });
+        }
+
+        function bindCategoryEvents() {
+            getCategoryGroups().forEach(group => {
+                if (group.dataset.bound === 'true') return;
+                group.dataset.bound = 'true';
+
+                const groupCategoryId = group.getAttribute('data-group-category-id') || '';
+                const collapseElement = group.querySelector('.accordion-collapse');
+
+                if (collapseElement) {
+                    collapseElement.addEventListener('show.bs.collapse', function () {
+                        selectedCategoryId = groupCategoryId;
+                        collectOpenCategoryIds();
+                    });
+
+                    collapseElement.addEventListener('hide.bs.collapse', function () {
+                        collectOpenCategoryIds();
+                    });
+                }
+
+                group.addEventListener('dragover', function (event) {
+                    if (!dragModeEnabled) return;
+
+                    event.preventDefault();
+
+                    const targetCategoryId = this.getAttribute('data-group-category-id') || '';
+                    if (!draggedTemplateId || !targetCategoryId || targetCategoryId === draggedTemplateCategoryId) return;
+
+                    const headerButton = this.querySelector('.category-drop-zone');
+                    if (headerButton) headerButton.classList.add('drop-target');
+
+                    if (event.dataTransfer) {
+                        event.dataTransfer.dropEffect = 'move';
+                    }
+                });
+
+                group.addEventListener('dragleave', function () {
+                    if (!dragModeEnabled) return;
+
+                    const headerButton = this.querySelector('.category-drop-zone');
+                    if (headerButton) headerButton.classList.remove('drop-target');
+                });
+
+                group.addEventListener('drop', function (event) {
+                    if (!dragModeEnabled) return;
+
+                    event.preventDefault();
+
+                    const targetCategoryId = this.getAttribute('data-group-category-id') || '';
+                    if (!draggedTemplateId || !targetCategoryId || targetCategoryId === draggedTemplateCategoryId) {
+                        clearDropZones();
+                        return;
+                    }
+
+                    collectOpenCategoryIds();
+                    saveFilterAndSortState();
+
+                    if (moveTemplateId) moveTemplateId.value = draggedTemplateId;
+                    if (moveTargetCategoryId) moveTargetCategoryId.value = targetCategoryId;
+
+                    clearDropZones();
+
+                    if (moveTemplateForm) {
+                        moveTemplateForm.submit();
+                    }
+                });
+            });
+        }
+
+        function refreshLeftPanelState() {
+            sortCategories();
+            sortTemplates();
+            bindCategoryEvents();
+            bindTemplateEvents();
+            applyTemplateFilters();
+            setDragModeState(dragModeEnabled);
+        }
+
+        if (templateSearchInput) {
+            templateSearchInput.addEventListener('input', function () {
+                saveFilterAndSortState();
+                applyTemplateFilters();
+            });
+        }
+
+        if (templateCategoryFilter) {
+            templateCategoryFilter.addEventListener('change', function () {
+                saveFilterAndSortState();
+                applyTemplateFilters();
+            });
+        }
+
+        if (categorySortSelect) {
+            categorySortSelect.addEventListener('change', function () {
+                saveFilterAndSortState();
+                collectOpenCategoryIds();
+                refreshLeftPanelState();
+                restoreOpenCategories();
+            });
+        }
+
+        if (templateSortSelect) {
+            templateSortSelect.addEventListener('change', function () {
+                saveFilterAndSortState();
+                refreshLeftPanelState();
+            });
+        }
+
+        if (dragModeToggle) {
+            dragModeToggle.addEventListener('change', function () {
+                setDragModeState(this.checked);
+            });
+        }
+
+        if (openCreateTemplateModalBtn) {
+            openCreateTemplateModalBtn.addEventListener('click', function () {
+                if (createTemplateCategoryId && selectedCategoryId) {
+                    createTemplateCategoryId.value = selectedCategoryId;
+                }
+            });
+        }
+
+        if (previewStartEditBtn) {
+            previewStartEditBtn.addEventListener('click', function () {
+                if (previewEditTemplateId && previewEditTemplateId.value) {
+                    switchToEditMode();
+                }
+            });
+        }
+
+        if (previewCancelEditBtn) {
+            previewCancelEditBtn.addEventListener('click', function () {
+                switchToViewMode();
+            });
+        }
+
+        if (previewEditIsActive) {
+            previewEditIsActive.addEventListener('change', function () {
+                updateSwitchLabel(previewEditIsActive, previewEditStatusText);
+            });
+        }
+
+        if (createTemplateIsActive) {
+            createTemplateIsActive.addEventListener('change', function () {
+                updateSwitchLabel(createTemplateIsActive, createTemplateStatusText);
+            });
+            updateSwitchLabel(createTemplateIsActive, createTemplateStatusText);
+        }
+
+        restoreFilterAndSortState();
+        restoreOpenCategories();
+
+        const savedDragMode = localStorage.getItem(DRAG_MODE_STORAGE_KEY) === 'true';
+        setDragModeState(savedDragMode);
+
+        bindCategoryEvents();
+        bindTemplateEvents();
+        refreshLeftPanelState();
+
+        const deleteCategoryForms = document.querySelectorAll('.delete-category-form');
+
+        deleteCategoryForms.forEach(form => {
+            form.addEventListener('submit', function (event) {
+                const categoryNameInput = this.querySelector('input[name="categoryName"]');
+                const templatesCountInput = this.querySelector('input[name="templatesCount"]');
+
+                const categoryName = categoryNameInput ? categoryNameInput.value : '';
+                const templatesCount = templatesCountInput ? parseInt(templatesCountInput.value || '0') : 0;
+
+                let message = `Вы действительно хотите удалить категорию «${categoryName}»?`;
+
+                if (templatesCount > 0) {
+                    message += `\n\nБудут удалены и все шаблоны этой категории: ${templatesCount}.`;
+                    message += `\nЕсли нужно сохранить шаблоны, сначала перенесите их в другую категорию.`;
+                }
+
+                if (!confirm(message)) {
+                    event.preventDefault();
+                }
+            });
+        });
+
+        const deleteTemplateForms = document.querySelectorAll('.delete-template-form');
+
+        deleteTemplateForms.forEach(form => {
+            form.addEventListener('submit', function (event) {
+                const templateTitleInput = this.querySelector('input[name="templateTitle"]');
+                const templateTitle = templateTitleInput ? templateTitleInput.value : '';
+
+                const message = `Вы действительно хотите удалить шаблон «${templateTitle}»?`;
+
+                if (!confirm(message)) {
+                    event.preventDefault();
+                }
+            });
+        });
+
+        const savedTemplateId = localStorage.getItem(SELECTED_TEMPLATE_STORAGE_KEY);
+        const savedTemplate = savedTemplateId
+            ? document.querySelector(`.template-row[data-template-id="${savedTemplateId}"]`)
+            : null;
+
+        if (savedTemplate) {
+            updatePreview(savedTemplate);
+
+            const parentCollapse = savedTemplate.closest('.accordion-collapse');
+            if (parentCollapse) {
+                parentCollapse.classList.add('show');
+            }
+        } else {
+            const firstTemplate = document.querySelector('.template-row');
+            if (firstTemplate) {
+                updatePreview(firstTemplate);
+            } else {
+                switchToViewMode();
+            }
+        }
+
+        if (window.feather) {
+            feather.replace();
+        }
+    </script>
+}

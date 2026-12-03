@@ -1,0 +1,645 @@
+@model NormControlWebApp.Models.AdminWorksPageViewModel
+
+@{
+    ViewData["Title"] = "Администрирование";
+    var message = TempData["Message"] as string;
+
+    string GetStatusBadgeClass(string status)
+    {
+        return status switch
+        {
+            "Новая" => "bg-secondary",
+            "На проверке" => "bg-primary",
+            "Замечания отправлены" => "bg-warning text-dark",
+            "Принята" => "bg-success",
+            _ => "bg-secondary"
+        };
+    }
+
+    var pageStart = Model.TotalCount == 0
+        ? 0
+        : (Model.Page - 1) * Model.PageSize + 1;
+
+    var pageEnd = Math.Min(Model.Page * Model.PageSize, Model.TotalCount);
+
+    var previousPage = Model.Page > 1 ? Model.Page - 1 : 1;
+    var nextPage = Model.Page < Model.TotalPages ? Model.Page + 1 : Model.TotalPages;
+
+    var paginationStart = Math.Max(1, Model.Page - 2);
+    var paginationEnd = Math.Min(Model.TotalPages, Model.Page + 2);
+
+    var hasActiveFilters =
+    !string.IsNullOrWhiteSpace(Model.SearchText) ||
+    Model.StatusFilter != "All" ||
+    Model.YearFilter.HasValue ||
+    Model.TeacherIdFilter.HasValue ||
+    Model.SortOrder != "date_desc" ||
+    Model.PageSize != 25;
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h1 class="h4 mb-0 d-flex align-items-center">
+            <i data-feather="settings" class="me-2"></i>
+            Администрирование системы
+        </h1>
+        <div class="text-muted small">
+            Управление шаблонами, пользователями и выгрузкой всех загруженных работ
+        </div>
+    </div>
+    <a class="btn btn-outline-secondary btn-sm d-flex align-items-center"
+       asp-controller="Home"
+       asp-action="Index">
+        <i data-feather="arrow-left" class="me-1"></i>
+        На главную
+    </a>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    var isErrorMessage = message.StartsWith("Ошибка", StringComparison.OrdinalIgnoreCase);
+
+    <div class="alert @(isErrorMessage ? "alert-danger" : "alert-info") shadow-sm mb-3">
+        @message
+    </div>
+}
+
+<div class="row g-3 mb-3">
+    <div class="col-md-6">
+        <div class="card shadow-sm h-100">
+            <div class="card-body d-flex flex-column">
+                <h5 class="card-title mb-1 d-flex align-items-center">
+                    <i data-feather="file-text" class="me-1"></i>
+                    Конструктор шаблонов
+                </h5>
+                <p class="card-text small text-muted">
+                    Управление текстовыми шаблонами замечаний и ответов,
+                    используемыми при проверке работ.
+                </p>
+                <a class="btn btn-primary btn-sm mt-auto d-flex align-items-center justify-content-center"
+                   asp-controller="Admin"
+                   asp-action="Templates">
+                    <i data-feather="edit-3" class="me-1"></i>
+                    Перейти к шаблонам
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card shadow-sm h-100">
+            <div class="card-body d-flex flex-column">
+                <h5 class="card-title mb-1 d-flex align-items-center">
+                    <i data-feather="users" class="me-1"></i>
+                    Пользователи
+                </h5>
+                <p class="card-text small text-muted">
+                    Добавление, редактирование, удаление и управление доступом преподавателей и администраторов.
+                </p>
+                <a class="btn btn-outline-primary btn-sm mt-auto d-flex align-items-center justify-content-center"
+                   asp-controller="Admin"
+                   asp-action="Users">
+                    <i data-feather="users" class="me-1"></i>
+                    Перейти к пользователям
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .filters-inline-form {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .5rem;
+        align-items: flex-end;
+    }
+
+    .filter-field-search {
+        flex: 1 1 240px;
+        min-width: 220px;
+    }
+
+    .filter-field {
+        flex: 0 1 155px;
+        min-width: 135px;
+    }
+
+    .filter-field-teacher {
+        flex: 0 1 185px;
+        min-width: 160px;
+    }
+
+    .filter-field-sort {
+        flex: 0 1 215px;
+        min-width: 180px;
+    }
+
+    .filter-field-page {
+        flex: 0 0 86px;
+    }
+
+    .filter-actions {
+        flex: 0 0 auto;
+        margin-left: auto;
+        display: flex;
+        gap: .4rem;
+    }
+
+    .filter-icon-btn {
+        width: 31px;
+        height: 31px;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+        .filter-icon-btn i {
+            width: 15px;
+            height: 15px;
+        }
+
+    .filter-header {
+        position: relative;
+        min-height: 42px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+        .filter-header::before {
+            content: "";
+            position: absolute;
+            left: 16px;
+            top: 50%;
+            width: 32px;
+            height: 3px;
+            transform: translateY(-50%);
+            border-radius: 999px;
+            background: linear-gradient(90deg, #6c63ff, #20c997);
+        }
+
+    .filter-header-title {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .filter-header-toggle {
+        position: absolute;
+        right: .5rem;
+    }
+
+    @@media (min-width: 992px) {
+        .filter-header-toggle {
+            display: none !important;
+        }
+    }
+
+    @@media (max-width: 991.98px) {
+        .filters-inline-form > div {
+            flex: 1 1 100%;
+            min-width: 0;
+        }
+
+        .filter-actions {
+            width: 100%;
+            margin-left: 0;
+            justify-content: flex-end;
+        }
+    }
+
+</style>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-header py-2 filter-header">
+        <span class="filter-header-title">
+            <i data-feather="filter" class="me-1" style="width:16px;height:16px;"></i>
+            Фильтры и сортировка
+        </span>
+
+        <button class="btn btn-outline-secondary btn-sm filter-icon-btn d-lg-none filter-header-toggle"
+                type="button"
+                data-bs-toggle="collapse"
+                data-bs-target="#adminFiltersCollapse"
+                aria-expanded="@(hasActiveFilters ? "true" : "false")"
+                aria-controls="adminFiltersCollapse"
+                title="Показать фильтры"
+                aria-label="Показать фильтры">
+            <i data-feather="sliders"></i>
+        </button>
+    </div>
+
+    <div class="card-body collapse @(hasActiveFilters ? "show" : "") d-lg-block" id="adminFiltersCollapse">
+        <form method="get"
+              asp-controller="Admin"
+              asp-action="Index"
+              class="filters-inline-form"
+              data-loading-form>
+
+            <div class="filter-field-search">
+                <label class="form-label small fw-semibold">Поиск</label>
+                <input type="text"
+                       name="searchText"
+                       value="@Model.SearchText"
+                       class="form-control form-control-sm"
+                       placeholder="Студент, группа, email, тема" />
+            </div>
+
+            <div class="filter-field">
+                <label class="form-label small fw-semibold">Статус</label>
+                <select name="statusFilter" class="form-select form-select-sm">
+                    <option value="All" selected="@(Model.StatusFilter == "All")">Все статусы</option>
+                    @foreach (var status in Model.Statuses)
+                    {
+                        <option value="@status" selected="@(Model.StatusFilter == status)">
+                            @status
+                        </option>
+                    }
+                </select>
+            </div>
+
+            <div class="filter-field">
+                <label class="form-label small fw-semibold">Год</label>
+                <select name="yearFilter" class="form-select form-select-sm">
+                    <option value="" selected="@(!Model.YearFilter.HasValue)">Все годы</option>
+                    @foreach (var year in Model.Years)
+                    {
+                        <option value="@year" selected="@(Model.YearFilter == year)">
+                            @year
+                        </option>
+                    }
+                </select>
+            </div>
+
+            <div class="filter-field-teacher">
+                <label class="form-label small fw-semibold">Преподаватель</label>
+                <select name="teacherIdFilter" class="form-select form-select-sm">
+                    <option value="" selected="@(!Model.TeacherIdFilter.HasValue)">Все преподаватели</option>
+                    @foreach (var teacher in Model.Teachers)
+                    {
+                        <option value="@teacher.Id" selected="@(Model.TeacherIdFilter == teacher.Id)">
+                            @teacher.FullName
+                        </option>
+                    }
+                </select>
+            </div>
+
+            <div class="filter-field-sort">
+                <label class="form-label small fw-semibold">Сортировка</label>
+                <select name="sortOrder" class="form-select form-select-sm">
+                    <option value="date_desc" selected="@(Model.SortOrder == "date_desc")">Дата: новые сверху</option>
+                    <option value="date_asc" selected="@(Model.SortOrder == "date_asc")">Дата: старые сверху</option>
+                    <option value="student_asc" selected="@(Model.SortOrder == "student_asc")">Студент: А → Я</option>
+                    <option value="student_desc" selected="@(Model.SortOrder == "student_desc")">Студент: Я → А</option>
+                    <option value="year_desc" selected="@(Model.SortOrder == "year_desc")">Год: новые сверху</option>
+                    <option value="year_asc" selected="@(Model.SortOrder == "year_asc")">Год: старые сверху</option>
+                    <option value="status_asc" selected="@(Model.SortOrder == "status_asc")">Статус: А → Я</option>
+                    <option value="teacher_asc" selected="@(Model.SortOrder == "teacher_asc")">Преподаватель: А → Я</option>
+                </select>
+            </div>
+
+            <div class="filter-field-page">
+                <label class="form-label small fw-semibold">На стр.</label>
+                <select name="pageSize" class="form-select form-select-sm">
+                    <option value="10" selected="@(Model.PageSize == 10)">10</option>
+                    <option value="25" selected="@(Model.PageSize == 25)">25</option>
+                    <option value="50" selected="@(Model.PageSize == 50)">50</option>
+                    <option value="100" selected="@(Model.PageSize == 100)">100</option>
+                </select>
+            </div>
+
+            <input type="hidden" name="page" value="1" />
+
+            <div class="filter-actions">
+                <button type="submit"
+                        class="btn btn-primary btn-sm filter-icon-btn"
+                        title="Применить фильтры"
+                        aria-label="Применить фильтры"
+                        data-loading-icon-only="true">
+                    <i data-feather="search"></i>
+                </button>
+
+                <a class="btn btn-outline-secondary btn-sm filter-icon-btn"
+                   asp-controller="Admin"
+                   asp-action="Index"
+                   title="Сбросить фильтры"
+                   aria-label="Сбросить фильтры">
+                    <i data-feather="rotate-ccw"></i>
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<form method="post"
+      asp-controller="Admin"
+      asp-action="ExportSelectedWorks"
+      id="exportWorksForm"
+      data-loading-form
+      data-loading-reset-delay="6000">
+    @Html.AntiForgeryToken()
+
+    <div class="card shadow-sm">
+        <div class="card-header py-2">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <span class="fw-semibold d-flex align-items-center">
+                        <i data-feather="database" class="me-1"></i>
+                        Все загруженные работы
+                    </span>
+                    <div class="small text-muted">
+                        Показаны записи @pageStart–@pageEnd из @Model.TotalCount
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button"
+                            class="btn btn-outline-secondary btn-sm d-flex align-items-center"
+                            id="selectVisibleWorksBtn">
+                        <i data-feather="check-square" class="me-1"></i>
+                        Выбрать все на странице
+                    </button>
+
+                    <button type="button"
+                            class="btn btn-outline-secondary btn-sm d-flex align-items-center"
+                            id="clearSelectedWorksBtn">
+                        <i data-feather="square" class="me-1"></i>
+                        Снять выбор
+                    </button>
+
+                    <button type="submit"
+                            class="btn btn-primary btn-sm d-flex align-items-center"
+                            id="exportSelectedWorksBtn"
+                            data-loading-text="Формируем архив..."
+                            disabled>
+                        <i data-feather="download" class="me-1"></i>
+                        Выгрузить выбранные работы
+                    </button>
+                </div>
+            </div>
+
+            <div class="small text-muted mt-2">
+                Выбрано на текущей странице: <span id="selectedWorksCount">0</span>.
+                Если PDF-файл отсутствует на диске, при выгрузке он будет пропущен.
+            </div>
+        </div>
+
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0 align-middle admin-works-table">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width: 38px;"></th>
+                            <th>Студент</th>
+                            <th>Работа</th>
+                            <th>Статус</th>
+                            <th>Преподаватель</th>
+                            <th class="text-end">Действия</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Works.Any())
+                        {
+                            foreach (var item in Model.Works)
+                            {
+                                <tr>
+                                    <td>
+                                        <input type="checkbox"
+                                               class="form-check-input work-select-checkbox"
+                                               name="selectedWorkIds"
+                                               value="@item.WorkId"
+                                        @(item.IsPdfAvailable ? null : "disabled")
+                                               title="@(item.IsPdfAvailable ? "Выбрать работу" : "PDF-файл не найден")" />
+                                    </td>
+
+                                    <td style="min-width: 180px;">
+                                        <div class="fw-semibold">@item.StudentFullName</div>
+                                        <div class="text-muted meta-line">
+                                            @item.GroupName
+                                            @if (!string.IsNullOrWhiteSpace(item.StudentEmail))
+                                            {
+                                                <span> · @item.StudentEmail</span>
+                                            }
+                                        </div>
+                                    </td>
+
+                                    <td class="work-subject-cell">
+                                        <div class="text-ellipsis" title="@item.Subject">
+                                            @item.Subject
+                                        </div>
+                                        <div class="text-muted meta-line">
+                                            @item.Year · v@(item.VersionNo)
+                                        </div>
+                                    </td>
+
+                                    <td>
+                                        <span class="badge @GetStatusBadgeClass(item.Status)">
+                                            @item.Status
+                                        </span>
+                                    </td>
+
+                                    <td style="min-width: 160px;">
+                                        <div class="text-ellipsis" title="@item.TeacherFullName">
+                                            @item.TeacherFullName
+                                        </div>
+                                        <div class="text-muted meta-line">
+                                            @item.UploadedAt.ToString("dd.MM.yyyy HH:mm")
+                                        </div>
+                                    </td>
+
+                                    <td class="text-end">
+                                        <a class="btn btn-sm btn-outline-primary d-inline-flex align-items-center admin-open-btn"
+                                           asp-controller="Documents"
+                                           asp-action="Index"
+                                           asp-route-workId="@item.WorkId"
+                                           title="Открыть работу"
+                                           data-loading-link
+                                           data-loading-text="Открываем...">
+                                            <i data-feather="arrow-right-circle" class="me-1" style="width:14px;height:14px;"></i>
+                                            Открыть
+                                        </a>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                        else
+                        {
+                            <tr>
+                                <td colspan="12" class="text-center py-4 text-muted">
+                                    Работы по выбранным параметрам не найдены
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        @if (Model.TotalPages > 1)
+        {
+            <div class="card-footer d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="small text-muted">
+                    Страница @Model.Page из @Model.TotalPages
+                </div>
+
+                <nav aria-label="Пагинация работ">
+                    <ul class="pagination pagination-sm mb-0">
+                        <li class="page-item @(Model.Page == 1 ? "disabled" : "")">
+                            <a class="page-link"
+                               asp-controller="Admin"
+                               asp-action="Index"
+                               asp-route-searchText="@Model.SearchText"
+                               asp-route-statusFilter="@Model.StatusFilter"
+                               asp-route-yearFilter="@Model.YearFilter"
+                               asp-route-teacherIdFilter="@Model.TeacherIdFilter"
+                               asp-route-sortOrder="@Model.SortOrder"
+                               asp-route-pageSize="@Model.PageSize"
+                               asp-route-page="@previousPage">
+                                Назад
+                            </a>
+                        </li>
+
+                        @if (paginationStart > 1)
+                        {
+                            <li class="page-item">
+                                <a class="page-link"
+                                   asp-controller="Admin"
+                                   asp-action="Index"
+                                   asp-route-searchText="@Model.SearchText"
+                                   asp-route-statusFilter="@Model.StatusFilter"
+                                   asp-route-yearFilter="@Model.YearFilter"
+                                   asp-route-teacherIdFilter="@Model.TeacherIdFilter"
+                                   asp-route-sortOrder="@Model.SortOrder"
+                                   asp-route-pageSize="@Model.PageSize"
+                                   asp-route-page="1">
+                                    1
+                                </a>
+                            </li>
+
+                            @if (paginationStart > 2)
+                            {
+                                <li class="page-item disabled">
+                                    <span class="page-link">…</span>
+                                </li>
+                            }
+                        }
+
+                        @for (var p = paginationStart; p <= paginationEnd; p++)
+                        {
+                            <li class="page-item @(p == Model.Page ? "active" : "")">
+                                <a class="page-link"
+                                   asp-controller="Admin"
+                                   asp-action="Index"
+                                   asp-route-searchText="@Model.SearchText"
+                                   asp-route-statusFilter="@Model.StatusFilter"
+                                   asp-route-yearFilter="@Model.YearFilter"
+                                   asp-route-teacherIdFilter="@Model.TeacherIdFilter"
+                                   asp-route-sortOrder="@Model.SortOrder"
+                                   asp-route-pageSize="@Model.PageSize"
+                                   asp-route-page="@p">
+                                    @p
+                                </a>
+                            </li>
+                        }
+
+                        @if (paginationEnd < Model.TotalPages)
+                        {
+                            @if (paginationEnd < Model.TotalPages - 1)
+                            {
+                                <li class="page-item disabled">
+                                    <span class="page-link">…</span>
+                                </li>
+                            }
+
+                            <li class="page-item">
+                                <a class="page-link"
+                                   asp-controller="Admin"
+                                   asp-action="Index"
+                                   asp-route-searchText="@Model.SearchText"
+                                   asp-route-statusFilter="@Model.StatusFilter"
+                                   asp-route-yearFilter="@Model.YearFilter"
+                                   asp-route-teacherIdFilter="@Model.TeacherIdFilter"
+                                   asp-route-sortOrder="@Model.SortOrder"
+                                   asp-route-pageSize="@Model.PageSize"
+                                   asp-route-page="@Model.TotalPages">
+                                    @Model.TotalPages
+                                </a>
+                            </li>
+                        }
+
+                        <li class="page-item @(Model.Page == Model.TotalPages ? "disabled" : "")">
+                            <a class="page-link"
+                               asp-controller="Admin"
+                               asp-action="Index"
+                               asp-route-searchText="@Model.SearchText"
+                               asp-route-statusFilter="@Model.StatusFilter"
+                               asp-route-yearFilter="@Model.YearFilter"
+                               asp-route-teacherIdFilter="@Model.TeacherIdFilter"
+                               asp-route-sortOrder="@Model.SortOrder"
+                               asp-route-pageSize="@Model.PageSize"
+                               asp-route-page="@nextPage">
+                                Вперёд
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+            </div>
+        }
+    </div>
+</form>
+
+@section Scripts {
+    <script>
+        const selectVisibleWorksBtn = document.getElementById('selectVisibleWorksBtn');
+        const clearSelectedWorksBtn = document.getElementById('clearSelectedWorksBtn');
+        const exportSelectedWorksBtn = document.getElementById('exportSelectedWorksBtn');
+        const selectedWorksCount = document.getElementById('selectedWorksCount');
+        const workCheckboxes = Array.from(document.querySelectorAll('.work-select-checkbox'));
+
+        function updateSelectedCount() {
+            const selectedCount = workCheckboxes.filter(x => x.checked).length;
+
+            if (selectedWorksCount) {
+                selectedWorksCount.textContent = selectedCount.toString();
+            }
+
+            if (exportSelectedWorksBtn) {
+                exportSelectedWorksBtn.disabled = selectedCount === 0;
+            }
+        }
+
+        if (selectVisibleWorksBtn) {
+            selectVisibleWorksBtn.addEventListener('click', function () {
+                workCheckboxes.forEach(checkbox => {
+                    if (!checkbox.disabled) {
+                        checkbox.checked = true;
+                    }
+                });
+
+                updateSelectedCount();
+            });
+        }
+
+        if (clearSelectedWorksBtn) {
+            clearSelectedWorksBtn.addEventListener('click', function () {
+                workCheckboxes.forEach(checkbox => {
+                    checkbox.checked = false;
+                });
+
+                updateSelectedCount();
+            });
+        }
+
+        workCheckboxes.forEach(checkbox => {
+            checkbox.addEventListener('change', updateSelectedCount);
+        });
+
+        updateSelectedCount();
+
+        if (window.feather) {
+            feather.replace();
+        }
+    </script>
+}

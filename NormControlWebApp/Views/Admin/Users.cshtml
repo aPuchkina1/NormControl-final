@@ -1,0 +1,867 @@
+@model NormControlWebApp.Models.AdminUsersPageViewModel
+
+@{
+    ViewData["Title"] = "Пользователи";
+    var message = ViewBag.Message as string;
+    var selectedUser = Model.SelectedUserId.HasValue
+        ? Model.Users.FirstOrDefault(x => x.Id == Model.SelectedUserId.Value)
+        : null;
+
+    var currentUserIdValue = Context.Session.GetString("UserId");
+    var hasCurrentUserId = int.TryParse(currentUserIdValue, out var currentUserId);
+
+    bool IsAdminRoleName(string? roleName)
+    {
+        return string.Equals(roleName, "Администратор", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(roleName, "Admin", StringComparison.OrdinalIgnoreCase);
+    }
+
+    bool IsTeacherRoleName(string? roleName)
+    {
+        return string.Equals(roleName, "Преподаватель", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(roleName, "Teacher", StringComparison.OrdinalIgnoreCase);
+    }
+
+    string GetRoleDisplayName(string? roleName)
+    {
+        if (IsAdminRoleName(roleName))
+            return "Администратор";
+
+        if (IsTeacherRoleName(roleName))
+            return "Преподаватель";
+
+        return string.IsNullOrWhiteSpace(roleName) ? "Пользователь" : roleName;
+    }
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h1 class="h4 mb-0 d-flex align-items-center">
+            <i data-feather="users" class="me-2"></i>
+            Пользователи системы
+        </h1>
+        <div class="text-muted small">
+            Управление преподавателями и администраторами, которым разрешен вход в систему
+        </div>
+    </div>
+
+    <div class="d-flex gap-2">
+        <a class="btn btn-outline-secondary btn-sm d-flex align-items-center"
+           asp-controller="Admin"
+           asp-action="Index">
+            <i data-feather="arrow-left" class="me-1"></i>
+            В админку
+        </a>
+
+        <button type="button"
+                class="btn btn-primary btn-sm d-flex align-items-center"
+                data-bs-toggle="modal"
+                data-bs-target="#createUserModal">
+            <i data-feather="user-plus" class="me-1"></i>
+            Добавить пользователя
+        </button>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    var isErrorMessage = message.StartsWith("Ошибка", StringComparison.OrdinalIgnoreCase);
+
+    <div class="alert @(isErrorMessage ? "alert-danger" : "alert-info") shadow-sm mb-3">
+        @message
+    </div>
+}
+
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="card shadow-sm h-100">
+            <div class="card-header py-2">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                    <span class="fw-semibold d-flex align-items-center">
+                        <i data-feather="list" class="me-1"></i>
+                        Список пользователей
+                    </span>
+                    <span class="small text-muted">Всего: <span id="usersCount">@Model.Users.Count</span></span>
+                </div>
+
+                <div class="users-toolbar d-flex flex-wrap align-items-center gap-2">
+                    <input type="text"
+                           id="usersSearchInput"
+                           class="form-control form-control-sm users-search"
+                           placeholder="Поиск..." />
+
+                    <select id="usersStatusFilter" class="form-select form-select-sm users-select">
+                        <option value="All">Статус</option>
+                        <option value="Active">Активные</option>
+                        <option value="Inactive">Отключенные</option>
+                    </select>
+
+                    <select id="usersSortSelect" class="form-select form-select-sm users-select">
+                        <option value="default">Сортировка</option>
+                        <option value="name_asc">А → Я</option>
+                        <option value="name_desc">Я → А</option>
+                    </select>
+
+                    <button type="button"
+                            id="usersResetFilters"
+                            class="btn btn-outline-secondary btn-sm users-icon-btn"
+                            title="Сброс">
+                        <i data-feather="rotate-ccw"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="card-body p-0">
+                <div class="users-table-scroll">
+                    <table class="table table-hover mb-0 align-middle small">
+                        <thead class="table-light">
+                            <tr>
+                                <th>ФИО</th>
+                                <th>Логин</th>
+                                <th>Статус</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (Model.Users.Any())
+                            {
+                                foreach (var item in Model.Users)
+                                {
+                                    var isSelected = selectedUser?.Id == item.Id || (!Model.SelectedUserId.HasValue && item == Model.Users.First());
+                                    var isAdmin = IsAdminRoleName(item.RoleName);
+
+                                    <tr class="users-table-row @(isSelected ? "table-primary" : string.Empty)"
+                                        data-user-id="@item.Id"
+                                        data-user-fullname="@item.FullName"
+                                        data-user-login="@item.Login"
+                                        data-user-role="@item.RoleName"
+                                        data-user-roleid="@item.RoleId"
+                                        data-user-rolekey="@(isAdmin ? "Admin" : "Teacher")"
+                                        data-user-isactive="@item.IsActive.ToString().ToLower()"
+                                        data-user-is-current="@((hasCurrentUserId && item.Id == currentUserId).ToString().ToLower())"
+                                        data-user-createdat="@item.CreatedAt.ToString("dd.MM.yyyy HH:mm")">
+                                        <td>
+                                            <div class="fw-semibold d-flex align-items-center gap-1">
+                                                <span>@item.FullName</span>
+                                                @if (isAdmin)
+                                                {
+                                                    <span class="text-warning" title="Администратор">★</span>
+                                                }
+                                            </div>
+                                            <div class="text-muted small">@GetRoleDisplayName(item.RoleName)</div>
+                                        </td>
+                                        <td>@item.Login</td>
+                                        <td>
+                                            @if (item.IsActive)
+                                            {
+                                                <span class="badge bg-success">Активен</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-secondary">Отключен</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                            else
+                            {
+                                <tr>
+                                    <td colspan="3" class="text-center py-4 text-muted">
+                                        Пользователи пока не добавлены
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card shadow-sm h-100">
+            <div class="card-header py-2">
+                <span class="fw-semibold d-flex align-items-center">
+                    <i data-feather="eye" class="me-1"></i>
+                    Превью пользователя
+                </span>
+            </div>
+
+            <div class="card-body">
+                @{
+                    var previewUser = selectedUser ?? Model.Users.FirstOrDefault();
+                    var previewIsAdmin = previewUser != null && IsAdminRoleName(previewUser.RoleName);
+                    var previewIsCurrentUser = previewUser != null && hasCurrentUserId && previewUser.Id == currentUserId;
+                    var previewCanToggleAccess = previewUser != null && !previewIsAdmin;
+                    var previewCanDelete = previewUser != null && !previewIsAdmin && !previewIsCurrentUser;
+                }
+
+                @if (previewUser != null)
+                {
+                    <div id="userPreviewEmpty" class="h-100 d-flex align-items-center justify-content-center d-none">
+                        <div class="text-center px-3">
+                            <div class="mb-3">
+                                <i data-feather="user" style="width:40px;height:40px;" class="text-muted"></i>
+                            </div>
+                            <div class="fw-semibold mb-1">Пользователь не выбран</div>
+                            <div class="text-muted small">
+                                Выберите пользователя в списке слева или добавьте нового через кнопку сверху.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="userPreviewContent">
+                        <div class="mb-3">
+                            <div class="d-flex justify-content-between align-items-start gap-2">
+                                <div>
+                                    <h5 class="mb-1 d-flex align-items-center gap-2">
+                                        <span id="previewFullName">@previewUser.FullName</span>
+                                        <span id="previewAdminStar"
+                                              class="text-warning @(previewIsAdmin ? "" : "d-none")"
+                                              title="Администратор">★</span>
+                                    </h5>
+                                    <div class="text-muted small" id="previewLogin">@previewUser.Login</div>
+                                </div>
+
+                                <span id="previewStatusBadge" class="badge @(previewUser.IsActive ? "bg-success" : "bg-secondary")">
+                                    @(previewUser.IsActive ? "Активен" : "Отключен")
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="p-3 rounded-3 bg-light mb-3">
+                            <div class="small text-muted mb-2">Информация</div>
+                            <div class="mb-1">
+                                <span class="fw-semibold">Роль:</span>
+                                <span id="previewRole">@GetRoleDisplayName(previewUser.RoleName)</span>
+                            </div>
+                            <div class="mb-1">
+                                <span class="fw-semibold">Логин:</span>
+                                <span id="previewLoginInfo">@previewUser.Login</span>
+                            </div>
+                            <div>
+                                <span class="fw-semibold">Создан:</span>
+                                <span id="previewCreatedAt">@previewUser.CreatedAt.ToString("dd.MM.yyyy HH:mm")</span>
+                            </div>
+                        </div>
+
+                        <div class="d-flex flex-wrap gap-2 mb-2">
+                            <button type="button"
+                                    id="editUserBtn"
+                                    class="btn btn-outline-primary btn-sm d-flex align-items-center"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#editUserModal"
+                                    data-user-id="@previewUser.Id"
+                                    data-user-login="@previewUser.Login"
+                                    data-user-fullname="@previewUser.FullName"
+                                    data-user-roleid="@previewUser.RoleId"
+                                    data-user-isactive="@previewUser.IsActive.ToString().ToLower()"
+                                    data-user-is-current="@previewIsCurrentUser.ToString().ToLower()">
+                                <i data-feather="edit-3" class="me-1"></i>
+                                Редактировать
+                            </button>
+
+                            <form method="post"
+                                  id="toggleUserForm"
+                                  asp-controller="Admin"
+                                  asp-action="@(previewUser.IsActive ? "DisableUser" : "EnableUser")">
+                                <input type="hidden" name="id" id="toggleUserId" value="@previewUser.Id" />
+                                @Html.AntiForgeryToken()
+
+                                <button type="submit"
+                                        id="toggleUserBtn"
+                                        class="btn @(previewUser.IsActive ? "btn-outline-warning" : "btn-outline-success") btn-sm d-flex align-items-center gap-1"
+                                @(previewCanToggleAccess ? null : "disabled")
+                                        title="@(previewIsAdmin ? "Отключить доступ у администратора нельзя" : "")">
+                                    @if (previewUser.IsActive)
+                                    {
+                                        <i data-feather="user-x"></i>
+                                        <span>Отключить доступ</span>
+                                    }
+                                    else
+                                    {
+                                        <i data-feather="user-check"></i>
+                                        <span>Включить доступ</span>
+                                    }
+                                </button>
+                            </form>
+
+                            <form method="post"
+                                  id="deleteUserForm"
+                                  asp-controller="Admin"
+                                  asp-action="DeleteUser"
+                                  onsubmit="return confirm('Удалить пользователя?');">
+                                <input type="hidden" name="id" id="deleteUserId" value="@previewUser.Id" />
+                                @Html.AntiForgeryToken()
+
+                                <button type="submit"
+                                        id="deleteUserBtn"
+                                        class="btn btn-outline-danger btn-sm d-flex align-items-center gap-1"
+                                @(previewCanDelete ? null : "disabled")
+                                        title="@(previewIsAdmin ? "Администраторов нельзя удалять" : previewIsCurrentUser ? "Нельзя удалить свою учетную запись" : "")">
+                                    <i data-feather="trash-2"></i>
+                                    Удалить
+                                </button>
+                            </form>
+                        </div>
+
+                        <div id="userActionRestrictions" class="small text-muted mb-3">
+                            @if (previewIsAdmin)
+                            {
+                                <div>Отключить доступ у администратора нельзя.</div>
+                                <div>Администраторов нельзя удалять.</div>
+                            }
+
+                            @if (previewIsCurrentUser)
+                            {
+                                <div>Нельзя удалить свою учетную запись.</div>
+                            }
+                        </div>
+
+                        <div class="small text-muted">
+                            Почтовый сервис пользователь настраивает самостоятельно после входа в систему.
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div id="userPreviewEmpty" class="h-100 d-flex align-items-center justify-content-center">
+                        <div class="text-center px-3">
+                            <div class="mb-3">
+                                <i data-feather="user" style="width:40px;height:40px;" class="text-muted"></i>
+                            </div>
+                            <div class="fw-semibold mb-1">Пользователь не выбран</div>
+                            <div class="text-muted small">
+                                Выберите пользователя в списке слева или добавьте нового через кнопку сверху.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="userPreviewContent" class="d-none">
+                        <div class="mb-3">
+                            <div class="d-flex justify-content-between align-items-start gap-2">
+                                <div>
+                                    <h5 class="mb-1 d-flex align-items-center gap-2">
+                                        <span id="previewFullName"></span>
+                                        <span id="previewAdminStar" class="text-warning d-none" title="Администратор">★</span>
+                                    </h5>
+                                    <div class="text-muted small" id="previewLogin"></div>
+                                </div>
+
+                                <span id="previewStatusBadge" class="badge"></span>
+                            </div>
+                        </div>
+
+                        <div class="p-3 rounded-3 bg-light mb-3">
+                            <div class="small text-muted mb-2">Информация</div>
+                            <div class="mb-1">
+                                <span class="fw-semibold">Роль:</span>
+                                <span id="previewRole"></span>
+                            </div>
+                            <div class="mb-1">
+                                <span class="fw-semibold">Логин:</span>
+                                <span id="previewLoginInfo"></span>
+                            </div>
+                            <div>
+                                <span class="fw-semibold">Создан:</span>
+                                <span id="previewCreatedAt"></span>
+                            </div>
+                        </div>
+
+                        <div class="d-flex flex-wrap gap-2 mb-2">
+                            <button type="button"
+                                    id="editUserBtnEmpty"
+                                    class="btn btn-outline-primary btn-sm d-flex align-items-center"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#editUserModal">
+                                <i data-feather="edit-3" class="me-1"></i>
+                                Редактировать
+                            </button>
+
+                            <form method="post"
+                                  id="toggleUserForm"
+                                  asp-controller="Admin"
+                                  asp-action="DisableUser">
+                                <input type="hidden" name="id" id="toggleUserId" value="" />
+                                @Html.AntiForgeryToken()
+
+                                <button type="submit"
+                                        id="toggleUserBtn"
+                                        class="btn btn-outline-warning btn-sm d-flex align-items-center gap-1">
+                                    <i data-feather="user-x"></i>
+                                    <span>Отключить доступ</span>
+                                </button>
+                            </form>
+
+                            <form method="post"
+                                  id="deleteUserForm"
+                                  asp-controller="Admin"
+                                  asp-action="DeleteUser"
+                                  onsubmit="return confirm('Удалить пользователя?');">
+                                <input type="hidden" name="id" id="deleteUserId" value="" />
+                                @Html.AntiForgeryToken()
+
+                                <button type="submit"
+                                        id="deleteUserBtn"
+                                        class="btn btn-outline-danger btn-sm d-flex align-items-center gap-1">
+                                    <i data-feather="trash-2"></i>
+                                    Удалить
+                                </button>
+                            </form>
+                        </div>
+
+                        <div id="userActionRestrictions" class="small text-muted mb-3"></div>
+
+                        <div class="small text-muted">
+                            Почтовый сервис пользователь настраивает самостоятельно после входа в систему.
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Modals {
+    <div class="modal fade" id="createUserModal" tabindex="-1" aria-labelledby="createUserModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form method="post" asp-controller="Admin" asp-action="SaveUser">
+                    @Html.AntiForgeryToken()
+
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="createUserModalLabel">Добавление пользователя</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+                    </div>
+
+                    <div class="modal-body">
+                        <input type="hidden" name="Form.Id" value="" />
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small" for="CreateUser_Login">Логин lk.ulstu</label>
+                            <input id="CreateUser_Login" name="Form.Login" class="form-control form-control-sm" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small" for="CreateUser_FullName">ФИО пользователя</label>
+                            <input id="CreateUser_FullName" name="Form.FullName" class="form-control form-control-sm" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small" for="CreateUser_RoleId">Роль</label>
+                            <select id="CreateUser_RoleId" name="Form.RoleId" class="form-select form-select-sm">
+                                @foreach (var role in Model.Roles)
+                                {
+                                    if (IsTeacherRoleName(role.Name))
+                                    {
+                                        <option value="@role.Id" selected>@GetRoleDisplayName(role.Name)</option>
+                                    }
+                                    else
+                                    {
+                                        <option value="@role.Id">@GetRoleDisplayName(role.Name)</option>
+                                    }
+                                }
+                            </select>
+                        </div>
+
+                        <div class="form-check">
+                            <input id="CreateUser_IsActive" name="Form.IsActive" value="true" class="form-check-input" type="checkbox" checked />
+                            <input name="Form.IsActive" value="false" type="hidden" />
+                            <label class="form-check-label small fw-semibold" for="CreateUser_IsActive">Активен</label>
+                        </div>
+                    </div>
+
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Отмена</button>
+                        <button type="submit" class="btn btn-primary btn-sm d-flex align-items-center">
+                            <i data-feather="save" class="me-1"></i>
+                            Сохранить
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="editUserModal" tabindex="-1" aria-labelledby="editUserModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form method="post" asp-controller="Admin" asp-action="SaveUser">
+                    @Html.AntiForgeryToken()
+
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="editUserModalLabel">Редактирование пользователя</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+                    </div>
+
+                    <div class="modal-body">
+                        <input type="hidden" id="EditUser_Id" name="Form.Id" />
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small" for="EditUser_Login">Логин lk.ulstu</label>
+                            <input id="EditUser_Login" name="Form.Login" class="form-control form-control-sm" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small" for="EditUser_FullName">ФИО пользователя</label>
+                            <input id="EditUser_FullName" name="Form.FullName" class="form-control form-control-sm" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small" for="EditUser_RoleId">Роль</label>
+                            <select id="EditUser_RoleId" name="Form.RoleId" class="form-select form-select-sm">
+                                @foreach (var role in Model.Roles)
+                                {
+                                    <option value="@role.Id">@GetRoleDisplayName(role.Name)</option>
+                                }
+                            </select>
+                            <div class="form-text small">
+                                Нельзя снять роль администратора у последнего активного администратора.
+                            </div>
+                        </div>
+
+                        <div class="form-check">
+                            <input id="EditUser_IsActive" name="Form.IsActive" value="true" class="form-check-input" type="checkbox" />
+                            <input name="Form.IsActive" value="false" type="hidden" />
+                            <label class="form-check-label small fw-semibold" for="EditUser_IsActive">Активен</label>
+                        </div>
+                    </div>
+
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Отмена</button>
+                        <button type="submit" class="btn btn-primary btn-sm d-flex align-items-center">
+                            <i data-feather="save" class="me-1"></i>
+                            Сохранить изменения
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        const editUserModal = document.getElementById('editUserModal');
+        const createUserModal = document.getElementById('createUserModal');
+        const userRows = document.querySelectorAll('.users-table-row');
+
+        const usersSearchInput = document.getElementById('usersSearchInput');
+        const usersStatusFilter = document.getElementById('usersStatusFilter');
+        const usersRoleFilter = document.getElementById('usersRoleFilter');
+        const usersSortSelect = document.getElementById('usersSortSelect');
+        const usersResetFilters = document.getElementById('usersResetFilters');
+        const usersCount = document.getElementById('usersCount');
+
+        function isAdminRoleName(roleName) {
+            const value = (roleName || '').trim().toLowerCase();
+            return value === 'администратор' || value === 'admin';
+        }
+
+        function isTeacherRoleName(roleName) {
+            const value = (roleName || '').trim().toLowerCase();
+            return value === 'преподаватель' || value === 'teacher';
+        }
+
+        function getRoleDisplayName(roleName) {
+            if (isAdminRoleName(roleName)) return 'Администратор';
+            if (isTeacherRoleName(roleName)) return 'Преподаватель';
+            return roleName || 'Пользователь';
+        }
+
+        function saveUsersFilters() {
+            localStorage.setItem('users_search', usersSearchInput?.value || '');
+            localStorage.setItem('users_status', usersStatusFilter?.value || 'All');
+            localStorage.setItem('users_role', usersRoleFilter?.value || 'All');
+            localStorage.setItem('users_sort', usersSortSelect?.value || 'default');
+        }
+
+        function restoreUsersFilters() {
+            if (usersSearchInput) usersSearchInput.value = localStorage.getItem('users_search') || '';
+            if (usersStatusFilter) usersStatusFilter.value = localStorage.getItem('users_status') || 'All';
+            if (usersRoleFilter) usersRoleFilter.value = localStorage.getItem('users_role') || 'All';
+            if (usersSortSelect) usersSortSelect.value = localStorage.getItem('users_sort') || 'default';
+        }
+
+        function fillEditModalFromButton(button) {
+            if (!button) return;
+
+            const userId = button.getAttribute('data-user-id') || '';
+            const login = button.getAttribute('data-user-login') || '';
+            const fullName = button.getAttribute('data-user-fullname') || '';
+            const roleId = button.getAttribute('data-user-roleid') || '';
+            const isActive = (button.getAttribute('data-user-isactive') || '') === 'true';
+
+            const idInput = document.getElementById('EditUser_Id');
+            const loginInput = document.getElementById('EditUser_Login');
+            const fullNameInput = document.getElementById('EditUser_FullName');
+            const roleInput = document.getElementById('EditUser_RoleId');
+            const isActiveInput = document.getElementById('EditUser_IsActive');
+
+            if (idInput) idInput.value = userId;
+            if (loginInput) loginInput.value = login;
+            if (fullNameInput) fullNameInput.value = fullName;
+            if (roleInput) roleInput.value = roleId;
+            if (isActiveInput) isActiveInput.checked = isActive;
+        }
+
+        function updateActionRestrictions(isAdmin, isCurrentUser) {
+            const restrictions = document.getElementById('userActionRestrictions');
+            if (!restrictions) return;
+
+            const messages = [];
+
+            if (isAdmin) {
+                messages.push('Отключить доступ у администратора нельзя.');
+                messages.push('Администраторов нельзя удалять.');
+            }
+
+            if (isCurrentUser) {
+                messages.push('Нельзя удалить свою учетную запись.');
+            }
+
+            restrictions.innerHTML = messages.map(x => `<div>${x}</div>`).join('');
+        }
+
+        function updatePreviewFromRow(row) {
+            if (!row) return;
+
+            const userId = row.getAttribute('data-user-id') || '';
+            const fullName = row.getAttribute('data-user-fullname') || '';
+            const login = row.getAttribute('data-user-login') || '';
+            const role = row.getAttribute('data-user-role') || '';
+            const roleId = row.getAttribute('data-user-roleid') || '';
+            const isActive = (row.getAttribute('data-user-isactive') || '') === 'true';
+            const isCurrentUser = (row.getAttribute('data-user-is-current') || '') === 'true';
+            const createdAt = row.getAttribute('data-user-createdat') || '';
+            const isAdmin = isAdminRoleName(role);
+
+            const previewEmpty = document.getElementById('userPreviewEmpty');
+            const previewContent = document.getElementById('userPreviewContent');
+
+            if (previewEmpty) previewEmpty.classList.add('d-none');
+            if (previewContent) previewContent.classList.remove('d-none');
+
+            const deleteInput = document.getElementById('deleteUserId');
+            if (deleteInput) deleteInput.value = userId;
+
+            const toggleInput = document.getElementById('toggleUserId');
+            if (toggleInput) toggleInput.value = userId;
+
+            const previewFullName = document.getElementById('previewFullName');
+            const previewLogin = document.getElementById('previewLogin');
+            const previewLoginInfo = document.getElementById('previewLoginInfo');
+            const previewRole = document.getElementById('previewRole');
+            const previewCreatedAt = document.getElementById('previewCreatedAt');
+            const previewStatusBadge = document.getElementById('previewStatusBadge');
+            const previewAdminStar = document.getElementById('previewAdminStar');
+
+            if (previewFullName) previewFullName.textContent = fullName;
+            if (previewLogin) previewLogin.textContent = login;
+            if (previewLoginInfo) previewLoginInfo.textContent = login;
+            if (previewRole) previewRole.textContent = getRoleDisplayName(role);
+            if (previewCreatedAt) previewCreatedAt.textContent = createdAt;
+
+            if (previewAdminStar) {
+                previewAdminStar.classList.toggle('d-none', !isAdmin);
+            }
+
+            if (previewStatusBadge) {
+                previewStatusBadge.textContent = isActive ? 'Активен' : 'Отключен';
+                previewStatusBadge.className = 'badge ' + (isActive ? 'bg-success' : 'bg-secondary');
+            }
+
+            const editButtons = [
+                document.getElementById('editUserBtn'),
+                document.getElementById('editUserBtnEmpty')
+            ];
+
+            editButtons.forEach(button => {
+                if (!button) return;
+
+                button.setAttribute('data-user-id', userId);
+                button.setAttribute('data-user-login', login);
+                button.setAttribute('data-user-fullname', fullName);
+                button.setAttribute('data-user-roleid', roleId);
+                button.setAttribute('data-user-isactive', isActive ? 'true' : 'false');
+                button.setAttribute('data-user-is-current', isCurrentUser ? 'true' : 'false');
+            });
+
+            const toggleForm = document.getElementById('toggleUserForm');
+
+            if (toggleForm) {
+                toggleForm.action = isActive
+                    ? '/Admin/DisableUser'
+                    : '/Admin/EnableUser';
+            }
+
+            const toggleUserBtn = document.getElementById('toggleUserBtn');
+
+            if (toggleUserBtn) {
+                toggleUserBtn.disabled = isAdmin;
+                toggleUserBtn.title = isAdmin ? 'Отключить доступ у администратора нельзя' : '';
+
+                toggleUserBtn.className = 'btn btn-sm d-flex align-items-center gap-1 ' +
+                    (isActive ? 'btn-outline-warning' : 'btn-outline-success');
+
+                toggleUserBtn.innerHTML = isActive
+                    ? '<i data-feather="user-x"></i><span>Отключить доступ</span>'
+                    : '<i data-feather="user-check"></i><span>Включить доступ</span>';
+            }
+
+            const deleteUserBtn = document.getElementById('deleteUserBtn');
+
+            if (deleteUserBtn) {
+                deleteUserBtn.disabled = isAdmin || isCurrentUser;
+                deleteUserBtn.title = isAdmin
+                    ? 'Администраторов нельзя удалять'
+                    : isCurrentUser
+                        ? 'Нельзя удалить свою учетную запись'
+                        : '';
+            }
+
+            updateActionRestrictions(isAdmin, isCurrentUser);
+            fillEditModalFromButton(document.getElementById('editUserBtn') || document.getElementById('editUserBtnEmpty'));
+
+            userRows.forEach(x => x.classList.remove('table-primary'));
+            row.classList.add('table-primary');
+
+            if (window.feather) feather.replace();
+        }
+
+        function applyUsersFilters() {
+            const searchValue = (usersSearchInput?.value || '').trim().toLowerCase();
+            const statusValue = usersStatusFilter?.value || 'All';
+            const roleValue = usersRoleFilter?.value || 'All';
+            const sortValue = usersSortSelect?.value || 'default';
+
+            let visibleRows = [];
+
+            userRows.forEach(row => {
+                const fullName = (row.getAttribute('data-user-fullname') || '').toLowerCase();
+                const login = (row.getAttribute('data-user-login') || '').toLowerCase();
+                const isActive = (row.getAttribute('data-user-isactive') || '') === 'true';
+                const roleKey = row.getAttribute('data-user-rolekey') || 'Teacher';
+
+                const matchesSearch =
+                    !searchValue ||
+                    fullName.includes(searchValue) ||
+                    login.includes(searchValue);
+
+                const matchesStatus =
+                    statusValue === 'All' ||
+                    (statusValue === 'Active' && isActive) ||
+                    (statusValue === 'Inactive' && !isActive);
+
+                const matchesRole =
+                    roleValue === 'All' ||
+                    roleValue === roleKey;
+
+                const isVisible = matchesSearch && matchesStatus && matchesRole;
+
+                row.style.display = isVisible ? '' : 'none';
+
+                if (isVisible) visibleRows.push(row);
+            });
+
+            visibleRows.sort((a, b) => {
+                const roleA = a.getAttribute('data-user-role') || '';
+                const roleB = b.getAttribute('data-user-role') || '';
+
+                const isAdminA = isAdminRoleName(roleA);
+                const isAdminB = isAdminRoleName(roleB);
+
+                if (isAdminA !== isAdminB) {
+                    return isAdminA ? -1 : 1;
+                }
+
+                const nameA = a.getAttribute('data-user-fullname') || '';
+                const nameB = b.getAttribute('data-user-fullname') || '';
+
+                if (sortValue === 'name_asc') return nameA.localeCompare(nameB, 'ru');
+                if (sortValue === 'name_desc') return nameB.localeCompare(nameA, 'ru');
+
+                return nameA.localeCompare(nameB, 'ru');
+            });
+
+            const tbody = document.querySelector('.users-table-scroll tbody');
+            if (tbody) {
+                visibleRows.forEach(row => tbody.appendChild(row));
+            }
+
+            if (usersCount) usersCount.textContent = visibleRows.length.toString();
+
+            if (window.feather) feather.replace();
+        }
+
+        if (usersSearchInput) {
+            usersSearchInput.addEventListener('input', function () {
+                saveUsersFilters();
+                applyUsersFilters();
+            });
+        }
+
+        if (usersStatusFilter) {
+            usersStatusFilter.addEventListener('change', function () {
+                saveUsersFilters();
+                applyUsersFilters();
+            });
+        }
+
+        if (usersRoleFilter) {
+            usersRoleFilter.addEventListener('change', function () {
+                saveUsersFilters();
+                applyUsersFilters();
+            });
+        }
+
+        if (usersSortSelect) {
+            usersSortSelect.addEventListener('change', function () {
+                saveUsersFilters();
+                applyUsersFilters();
+            });
+        }
+
+        if (usersResetFilters) {
+            usersResetFilters.addEventListener('click', function () {
+                if (usersSearchInput) usersSearchInput.value = '';
+                if (usersStatusFilter) usersStatusFilter.value = 'All';
+                if (usersRoleFilter) usersRoleFilter.value = 'All';
+                if (usersSortSelect) usersSortSelect.value = 'default';
+
+                localStorage.removeItem('users_search');
+                localStorage.removeItem('users_status');
+                localStorage.removeItem('users_role');
+                localStorage.removeItem('users_sort');
+
+                applyUsersFilters();
+            });
+        }
+
+        userRows.forEach(row => {
+            row.addEventListener('click', function (event) {
+                if (event.target.closest('button, a, form')) return;
+                updatePreviewFromRow(row);
+            });
+        });
+
+        const editUserBtns = document.querySelectorAll('#editUserBtn, #editUserBtnEmpty');
+
+        editUserBtns.forEach(btn => {
+            btn.addEventListener('click', function () {
+                fillEditModalFromButton(btn);
+            });
+        });
+
+        restoreUsersFilters();
+        applyUsersFilters();
+
+        const selectedRow = document.querySelector('.users-table-row.table-primary') ||
+            document.querySelector('.users-table-row');
+
+        if (selectedRow) {
+            updatePreviewFromRow(selectedRow);
+        }
+    </script>
+}

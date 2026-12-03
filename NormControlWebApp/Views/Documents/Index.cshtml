@@ -1,0 +1,920 @@
+@model NormControlWebApp.Models.DocumentsPageViewModel
+@using System.Net
+
+@{
+    ViewData["Title"] = "Проверка работы";
+
+    var message = TempData["Message"] as string;
+
+    var pdfUrl = Url.Action(
+        action: "ViewPdf",
+        controller: "Documents",
+        values: new { fileName = Model.PdfPath },
+        protocol: Context.Request.Scheme
+    );
+
+    var viewerPath = Url.Content("~/pdfjs/web/viewer.html");
+    var viewerUrl = $"{viewerPath}?file={WebUtility.UrlEncode(pdfUrl)}";
+
+    var userAgent = Context.Request.Headers["User-Agent"].ToString();
+    var isYandexBrowser = userAgent.Contains("YaBrowser", StringComparison.OrdinalIgnoreCase);
+
+    var iframePdfUrl = isYandexBrowser ? pdfUrl : viewerUrl;
+
+
+
+    string GetStatusBadgeClass(string status)
+    {
+        return status switch
+        {
+            "Новая" => "bg-secondary",
+            "На проверке" => "bg-primary",
+            "Замечания отправлены" => "bg-warning text-dark",
+            "Принята" => "bg-success",
+            _ => "bg-secondary"
+        };
+    }
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h1 class="h4 mb-0 d-flex align-items-center">
+            <i data-feather="file-text" class="me-2"></i>
+            Проверка работы
+        </h1>
+        <div class="text-muted small">
+            Просмотр пояснительной записки и формирование замечаний студенту
+        </div>
+    </div>
+    <a class="btn btn-outline-secondary btn-sm d-flex align-items-center"
+       asp-controller="Home"
+       asp-action="Index">
+        <i data-feather="arrow-left" class="me-1"></i>
+        К списку работ
+    </a>
+</div>
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <div class="alert alert-info shadow-sm">@Html.Raw(message)</div>
+}
+
+@if (!Model.IsMailServiceAvailable)
+{
+    <div class="alert alert-warning shadow-sm d-flex align-items-start">
+        <i data-feather="alert-triangle" class="me-2 mt-1" style="width:16px;height:16px;"></i>
+        <span>@Model.MailServiceUnavailableMessage</span>
+    </div>
+}
+
+<div class="card shadow-sm border-0 mb-3">
+    <div class="card-body py-3">
+        <div class="row g-3 align-items-start">
+            <div class="col-lg-8">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <span class="badge @GetStatusBadgeClass(Model.Status)">@Model.Status</span>
+                    <span class="badge bg-light text-dark border">Год: @Model.Year</span>
+                    <span class="badge bg-light text-dark border">Версия: @Model.VersionNo</span>
+                </div>
+
+                <div class="fw-semibold fs-5">@Model.Subject</div>
+                <div class="text-muted small mt-1">
+                    @Model.StudentFullName
+                    @if (!string.IsNullOrWhiteSpace(Model.StudentEmail))
+                    {
+                        <span>• @Model.StudentEmail</span>
+                    }
+                </div>
+                <div class="text-muted small">
+                    Загружено: @Model.UploadedAt.ToString("dd.MM.yyyy HH:mm")
+                </div>
+            </div>
+
+            <div class="col-lg-4">
+                <div class="d-flex flex-wrap justify-content-lg-end gap-2">
+                    <form method="post"
+                          asp-controller="Documents"
+                          asp-action="AutoCheck"
+                          class="d-inline"
+                          data-loading-form>
+                        @Html.AntiForgeryToken()
+
+                        <input type="hidden" name="workId" value="@Model.WorkId" />
+                        <input type="hidden" name="workVersionId" value="@Model.WorkVersionId" />
+                        <input type="hidden" name="remarksId" value="@Model.RemarksId" />
+
+                        <button type="submit"
+                                class="btn btn-outline-primary btn-sm d-flex align-items-center"
+                                id="autoCheckBtn"
+                                data-loading-text="Выполняется автопроверка..."
+                        @(Model.IsEditingBlocked ? "disabled" : null)>
+                            <i data-feather="cpu" class="me-1"></i>
+                            Автопроверка
+                        </button>
+                    </form>
+
+                    <button type="button"
+                            class="btn btn-outline-secondary btn-sm d-flex align-items-center"
+                            data-bs-toggle="offcanvas"
+                            data-bs-target="#historyOffcanvas"
+                            aria-controls="historyOffcanvas">
+                        <i data-feather="clock" class="me-1"></i>
+                        История проверок
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 align-items-stretch document-check-row">
+    <div class="col-lg-7 d-flex">
+        <div class="card shadow-sm border-0 w-100 d-flex flex-column document-check-card">
+            <div class="card-header py-2 d-flex justify-content-between align-items-center bg-white">
+                <span class="fw-semibold d-flex align-items-center">
+                    <i data-feather="file-text" class="me-1"></i>
+                    Пояснительная записка
+                </span>
+
+                <a class="btn btn-sm btn-outline-secondary d-flex align-items-center"
+                   href="@pdfUrl"
+                   target="_blank">
+                    <i data-feather="external-link" class="me-1"></i>
+                    В новой вкладке
+                </a>
+            </div>
+
+            <div class="card-body p-0 d-flex flex-column" style="min-height: 0;">
+                <div class="pdf-viewer-container flex-grow-1" style="min-height: 0;">
+                    <div id="pdfLoadingOverlay" class="pdf-loading-overlay">
+                        <div class="pdf-loading-box">
+                            <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                            <span>Загрузка PDF...</span>
+                        </div>
+                    </div>
+
+                    <iframe id="pdfFrame"
+                            src="@iframePdfUrl"
+                            width="100%"
+                            height="100%"
+                            style="border: none;">
+                    </iframe>
+                </div>
+
+                @if (isYandexBrowser)
+                {
+                    <div class="border-top px-3 py-2 small text-muted bg-light">
+                        В Яндекс.Браузере используется упрощённый режим просмотра PDF для корректного отображения документа.
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5 d-flex">
+        <div class="card shadow-sm border-0 remarks-card w-100 d-flex flex-column document-check-card">
+            <div class="card-header py-2 d-flex justify-content-between align-items-center bg-white remarks-card-header">
+                <span class="fw-semibold d-flex align-items-center">
+                    <i data-feather="edit-3" class="me-1"></i>
+                    Замечания и ответ
+                </span>
+            </div>
+
+            <div class="card-body remarks-card-body d-flex flex-column" style="min-height: 0;">
+                @if (Model.IsEditingBlocked)
+                {
+                    <div class="alert alert-warning mb-3">
+                        @Model.EditingBlockedMessage
+                    </div>
+                }
+
+                <div class="remarks-scroll flex-grow-1 overflow-auto @(Model.IsEditingBlocked ? "editing-disabled" : "")">
+                    <div class="d-flex flex-column gap-3">
+                        <div>
+                            <label class="form-label small fw-semibold mb-1 d-flex align-items-center">
+                                <i data-feather="search" class="me-1" style="width:14px;height:14px;"></i>
+                                Шаблоны замечаний
+                            </label>
+
+                            <input type="text"
+                                   id="templateSearch"
+                                   class="form-control form-control-sm mb-2"
+                                   placeholder="Поиск по шаблонам">
+
+                            <div class="template-list" id="templatePills">
+                                @if (Model.Templates.Any())
+                                {
+                                    foreach (var template in Model.Templates)
+                                    {
+                                        <button type="button"
+                                                class="template-list-item"
+                                                data-template-id="@template.Id"
+                                                data-template-title="@template.Title"
+                                                data-template-category="@template.TemplateCategoryName"
+                                                data-template-text="@template.Body">
+                                            <div class="template-list-item__title">@template.Title</div>
+                                            <div class="template-list-item__meta">
+                                                @(string.IsNullOrWhiteSpace(template.TemplateCategoryName) ? "Без категории" : template.TemplateCategoryName)
+                                            </div>
+                                        </button>
+                                    }
+                                }
+                                else
+                                {
+                                    <div class="text-muted small">
+                                        Активные шаблоны не найдены
+                                    </div>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="border rounded-3 p-3 bg-light-subtle">
+                            <div class="d-flex justify-content-between align-items-start gap-2">
+                                <div>
+                                    <div class="small fw-semibold d-flex align-items-center">
+                                        <i data-feather="message-square" class="me-1" style="width:14px;height:14px;"></i>
+                                        Просмотр шаблона
+                                    </div>
+                                    <div class="small text-muted" id="templateInlineCategory">Выберите шаблон из списка выше</div>
+                                </div>
+
+                                <button type="button"
+                                        class="btn btn-primary btn-sm d-flex align-items-center"
+                                        id="templateInlineAddBtn"
+                                @(Model.IsEditingBlocked ? "disabled" : null)>
+                                    <i data-feather="plus" class="me-1"></i>
+                                    Добавить
+                                </button>
+                            </div>
+
+                            <div class="mt-2 small"
+                                 id="templateInlineBody"
+                                 style="white-space: pre-wrap;">
+                                —
+                            </div>
+                        </div>
+
+                        <form asp-controller="Documents"
+                              asp-action="SaveComments"
+                              method="post"
+                              id="commentsForm"
+                              class="d-flex flex-column gap-3"
+                              data-loading-form>
+
+                            <input type="hidden" asp-for="WorkId" />
+                            <input type="hidden" asp-for="WorkVersionId" />
+                            <input type="hidden" asp-for="RemarksId" />
+                            <input type="hidden" asp-for="ReplyText" id="saveReplyText" />
+
+                            <div>
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <label class="form-label small fw-semibold mb-0 d-flex align-items-center">
+                                        <i data-feather="list" class="me-1" style="width:14px;height:14px;"></i>
+                                        Замечания
+                                    </label>
+
+                                    <button type="button"
+                                            class="btn btn-outline-secondary btn-sm"
+                                            id="addCommentBtn"
+                                    @(Model.IsEditingBlocked ? "disabled" : null)>
+                                        Добавить замечание
+                                    </button>
+                                </div>
+
+                                <div id="commentsContainer" class="d-flex flex-column gap-2">
+                                    @if (Model.Comments.Any())
+                                    {
+                                        for (int i = 0; i < Model.Comments.Count; i++)
+                                        {
+                                            <div class="comment-item border rounded-3 p-2 pe-4 bg-white position-relative">
+                                                <input type="hidden" name="Comments[@i].Id" value="@Model.Comments[i].Id" />
+                                                <input type="hidden" name="Comments[@i].RemarksId" value="@Model.RemarksId" />
+                                                <input type="hidden" name="Comments[@i].TemplateId" value="@Model.Comments[i].TemplateId" class="comment-template-id" />
+                                                <input type="hidden" name="Comments[@i].TemplateTitle" value="@Model.Comments[i].TemplateTitle" class="comment-template-title" />
+
+                                                <button type="button"
+                                                        class="btn-close remove-comment-btn position-absolute top-0 end-0 m-2"
+                                                        aria-label="Удалить замечание"
+                                                @(Model.IsEditingBlocked ? "disabled" : null)></button>
+
+                                                <div class="d-flex gap-2">
+                                                    <div style="width: 90px; flex: 0 0 90px;">
+                                                        <label class="form-label small text-muted mb-1">Стр.</label>
+                                                        <input type="number"
+                                                               name="Comments[@i].PageNumber"
+                                                               value="@Model.Comments[i].PageNumber"
+                                                               class="form-control form-control-sm comment-page-number"
+                                                        @(Model.IsEditingBlocked ? "disabled" : null) />
+                                                    </div>
+
+                                                    <div class="flex-grow-1">
+                                                        <label class="form-label small text-muted mb-1">Текст замечания</label>
+                                                        <textarea name="Comments[@i].Text"
+                                                                  class="form-control form-control-sm comment-text"
+                                                                  rows="3"
+                                                        @(Model.IsEditingBlocked ? "disabled" : null)>@Model.Comments[i].Text</textarea>
+                                                    </div>
+                                                </div>
+
+                                                <div class="small text-muted comment-template-label mt-2">
+                                                    @if (!string.IsNullOrWhiteSpace(Model.Comments[i].TemplateTitle))
+                                                    {
+                                                        <span>Шаблон: @Model.Comments[i].TemplateTitle</span>
+                                                    }
+                                                </div>
+                                            </div>
+                                        }
+                                    }
+                                </div>
+
+                                <div id="emptyCommentsState" class="text-muted small mt-2 @(Model.Comments.Any() ? "d-none" : "")">
+                                    Пока нет замечаний. Добавьте их вручную или через шаблоны.
+                                </div>
+                            </div>
+
+                            <div class="reply-block">
+                                <label class="form-label small fw-semibold">Текст ответа студенту</label>
+                                <textarea id="replyText"
+                                          name="ReplyTextEditor"
+                                          class="form-control"
+                                          rows="5"
+                                          style="min-height: 120px;"
+                                @(Model.IsEditingBlocked ? "disabled" : null)>@Model.ReplyText</textarea>
+                                <div class="form-text">
+                                    Можно добавить собственный текст к замечаниям перед отправкой письма.
+                                </div>
+                            </div>
+
+                            <div class="mt-3">
+                                <div class="d-flex justify-content-start mb-3">
+                                    <button type="button"
+                                            class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center px-3"
+                                            id="clearReplyBtn"
+                                            style="border-radius: 10px;"
+                                    @(Model.IsEditingBlocked ? "disabled" : null)>
+                                        <i data-feather="rotate-ccw" class="me-1"></i>
+                                        Очистить текст
+                                    </button>
+                                </div>
+
+                                <div class="d-flex justify-content-center align-items-center flex-wrap"
+                                     style="gap: 18px;">
+                                    <button type="submit"
+                                            class="btn btn-success btn-sm d-inline-flex align-items-center justify-content-center px-4"
+                                            id="saveCommentsBtn"
+                                            style="min-width: 220px; min-height: 40px; border-radius: 10px;"
+                                            data-loading-text="Сохраняем..."
+                                    @(Model.IsEditingBlocked ? "disabled" : null)>
+                                        <i data-feather="save" class="me-1"></i>
+                                        Сохранить изменения
+                                    </button>
+
+                                    <button type="submit"
+                                            class="btn btn-primary btn-sm d-inline-flex align-items-center justify-content-center px-4 @(Model.IsMailServiceAvailable ? "" : "send-reply-disabled")"
+                                            formaction="@Url.Action("SendReply", "Documents")"
+                                            formmethod="post"
+                                            id="sendReplyBtn"
+                                            style="min-width: 220px; min-height: 40px; border-radius: 10px;"
+                                            data-loading-text="Отправляем..."
+                                    @((Model.IsEditingBlocked || !Model.IsMailServiceAvailable) ? "disabled" : null)>
+                                        <i data-feather="send" class="me-1"></i>
+                                        Отправить сообщение
+                                    </button>
+
+                                    <button type="submit"
+                                            class="btn btn-outline-success btn-sm d-inline-flex align-items-center justify-content-center px-4"
+                                            formaction="@Url.Action("AcceptWork", "Documents")"
+                                            formmethod="post"
+                                            id="acceptWorkBtn"
+                                            style="min-width: 220px; min-height: 40px; border-radius: 10px;"
+                                            data-loading-text="Принимаем..."
+                                    @((Model.Status == "Принята" || Model.Status == "Замечания отправлены") ? "disabled" : null)>
+                                        <i data-feather="check-circle" class="me-1"></i>
+                                        Принять работу
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Modals {
+    <div class="offcanvas offcanvas-end history-offcanvas"
+         tabindex="-1"
+         id="historyOffcanvas"
+         aria-labelledby="historyOffcanvasLabel">
+        <div class="offcanvas-header border-bottom">
+            <div>
+                <h5 class="offcanvas-title d-flex align-items-center mb-1" id="historyOffcanvasLabel">
+                    <i data-feather="clock" class="me-2"></i>
+                    История проверок
+                </h5>
+                <div class="text-muted small">
+                    Все зафиксированные замечания по этой работе
+                </div>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Закрыть"></button>
+        </div>
+
+        <div class="offcanvas-body history-offcanvas-body">
+            @if (Model.History.Any())
+            {
+                <div class="history-timeline">
+                    @for (int i = 0; i < Model.History.Count; i++)
+                    {
+                        var item = Model.History[i];
+                        var versionPdfUrl = Url.Action(
+                            action: "ViewPdf",
+                            controller: "Documents",
+                            values: new { fileName = item.PdfPath },
+                            protocol: Context.Request.Scheme
+                        );
+                        var collapseId = $"historyCollapse_{item.WorkVersionId}";
+                        var headingId = $"historyHeading_{item.WorkVersionId}";
+
+                        <div class="history-item position-relative ps-4 pb-4">
+                            <div class="history-dot"></div>
+
+                            <div class="card border-0 shadow-sm history-card">
+                                <div class="card-body">
+                                    <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
+                                        <div>
+                                            <div class="fw-semibold">Версия @item.VersionNo</div>
+                                            <div class="text-muted small">
+                                                Загружено: @item.UploadedAt.ToString("dd.MM.yyyy HH:mm")
+                                            </div>
+                                            <div class="text-muted small">
+                                                Зафиксировано: @item.RemarksCreatedAt.ToString("dd.MM.yyyy HH:mm")
+                                            </div>
+                                        </div>
+
+                                        <div class="d-flex align-items-center gap-2">
+                                            @if (item.IsPdfAvailable)
+                                            {
+                                                <a class="history-link d-flex align-items-center"
+                                                   href="@versionPdfUrl"
+                                                   target="_blank">
+                                                    <i data-feather="external-link" class="me-1"></i>
+                                                    Открыть PDF
+                                                </a>
+                                            }
+                                            else
+                                            {
+                                                <span class="history-link d-flex align-items-center text-muted">
+                                                    <i data-feather="slash" class="me-1"></i>
+                                                    PDF удалён
+                                                </span>
+                                            }
+                                            <span class="badge bg-success">@item.RemarksStatus</span>
+                                        </div>
+                                    </div>
+
+                                    <div class="accordion" id="historyAccordion_@item.WorkVersionId">
+                                        <div class="accordion-item border rounded-3 overflow-hidden">
+                                            <h2 class="accordion-header" id="@headingId">
+                                                <button class="accordion-button collapsed small fw-semibold"
+                                                        type="button"
+                                                        data-bs-toggle="collapse"
+                                                        data-bs-target="#@collapseId"
+                                                        aria-expanded="false"
+                                                        aria-controls="@collapseId">
+                                                    Замечания версии @item.VersionNo
+                                                    <span class="ms-2 text-muted fw-normal">
+                                                        (@item.Comments.Count)
+                                                    </span>
+                                                </button>
+                                            </h2>
+
+                                            <div id="@collapseId"
+                                                 class="accordion-collapse collapse"
+                                                 aria-labelledby="@headingId">
+                                                <div class="accordion-body bg-light-subtle">
+                                                    @if (item.Comments.Any())
+                                                    {
+                                                        <div class="d-flex flex-column gap-2">
+                                                            @foreach (var comment in item.Comments)
+                                                            {
+                                                                <div class="history-comment-card border rounded-3 p-3 bg-white">
+                                                                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2 flex-wrap">
+                                                                        <div class="small fw-semibold">
+                                                                            @if (comment.PageNumber.HasValue)
+                                                                            {
+                                                                                <span>Стр. @comment.PageNumber.Value</span>
+                                                                            }
+                                                                            else
+                                                                            {
+                                                                                <span>Без указания страницы</span>
+                                                                            }
+                                                                        </div>
+
+                                                                        @if (!string.IsNullOrWhiteSpace(comment.TemplateTitle))
+                                                                        {
+                                                                            <span class="badge bg-light text-dark border history-template-badge">
+                                                                                @comment.TemplateTitle
+                                                                            </span>
+                                                                        }
+                                                                    </div>
+
+                                                                    <div class="small history-comment-text">@comment.Text</div>
+                                                                </div>
+                                                            }
+                                                        </div>
+                                                    }
+                                                    else
+                                                    {
+                                                        <div class="text-muted small">
+                                                            Для этой версии замечания не найдены.
+                                                        </div>
+                                                    }
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="h-100 d-flex align-items-center justify-content-center">
+                    <div class="text-center px-3">
+                        <div class="mb-3">
+                            <i data-feather="clock" style="width:40px;height:40px;" class="text-muted"></i>
+                        </div>
+                        <div class="fw-semibold mb-1">История проверок пока пуста</div>
+                        <div class="text-muted small">
+                            После отправки замечаний студенту они появятся здесь.
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script>
+        const isEditingBlocked = @Model.IsEditingBlocked.ToString().ToLower();
+        const templateSearch = document.getElementById('templateSearch');
+        const templatePills = document.querySelectorAll('.template-list-item');
+        const templateInlineCategory = document.getElementById('templateInlineCategory');
+        const templateInlineBody = document.getElementById('templateInlineBody');
+        const templateInlineAddBtn = document.getElementById('templateInlineAddBtn');
+
+        const commentsContainer = document.getElementById('commentsContainer');
+        const addCommentBtn = document.getElementById('addCommentBtn');
+        const emptyCommentsState = document.getElementById('emptyCommentsState');
+
+        const replyText = document.getElementById('replyText');
+        const saveReplyText = document.getElementById('saveReplyText');
+        const clearReplyBtn = document.getElementById('clearReplyBtn');
+
+        const commentsForm = document.getElementById('commentsForm');
+        const autoCheckBtn = document.getElementById('autoCheckBtn');
+        const pdfFrame = document.getElementById('pdfFrame');
+        const pdfLoadingOverlay = document.getElementById('pdfLoadingOverlay');
+        const historyOffcanvas = document.getElementById('historyOffcanvas');
+
+        let currentTemplateText = '';
+        let currentTemplateTitle = '';
+        let currentTemplateId = '';
+
+        function hidePdfLoadingOverlay() {
+            if (!pdfLoadingOverlay) {
+                return;
+            }
+
+            pdfLoadingOverlay.classList.add('d-none');
+        }
+
+        function initPdfLoadingOverlay() {
+            if (!pdfFrame || !pdfLoadingOverlay) {
+                return;
+            }
+
+            pdfFrame.addEventListener('load', hidePdfLoadingOverlay);
+
+            window.setTimeout(function () {
+                hidePdfLoadingOverlay();
+            }, 8000);
+        }
+
+        function syncReplyText() {
+            if (saveReplyText && replyText) {
+                saveReplyText.value = replyText.value;
+            }
+        }
+
+        function updateEmptyCommentsState() {
+            if (!emptyCommentsState || !commentsContainer) return;
+            emptyCommentsState.classList.toggle('d-none', commentsContainer.children.length > 0);
+        }
+
+        function updateCommentsScrollState() {
+            if (!commentsContainer) return;
+            const count = commentsContainer.querySelectorAll('.comment-item').length;
+            commentsContainer.classList.toggle('comments-scroll', count >= 3);
+        }
+
+        function reindexComments() {
+            if (!commentsContainer) return;
+
+            const items = commentsContainer.querySelectorAll('.comment-item');
+
+            items.forEach((item, index) => {
+                const fields = item.querySelectorAll('input, textarea');
+
+                fields.forEach(field => {
+                    const name = field.getAttribute('name');
+                    if (!name) return;
+                    field.setAttribute('name', name.replace(/Comments\[\d+\]/g, `Comments[${index}]`));
+                });
+            });
+
+            updateEmptyCommentsState();
+            updateCommentsScrollState();
+        }
+
+        function createCommentItem(text = '', pageNumber = '', templateId = '', templateTitle = '') {
+            const index = commentsContainer ? commentsContainer.children.length : 0;
+
+            const wrapper = document.createElement('div');
+            wrapper.className = 'comment-item border rounded-3 p-2 pe-4 bg-white position-relative';
+            wrapper.innerHTML = `
+                        <input type="hidden" name="Comments[${index}].Id" value="" />
+                        <input type="hidden" name="Comments[${index}].RemarksId" value="@Model.RemarksId" />
+                        <input type="hidden" name="Comments[${index}].TemplateId" value="" class="comment-template-id" />
+                        <input type="hidden" name="Comments[${index}].TemplateTitle" value="" class="comment-template-title" />
+
+                        <button type="button"
+                                class="btn-close remove-comment-btn position-absolute top-0 end-0 m-2"
+                                aria-label="Удалить замечание"></button>
+
+                        <div class="d-flex gap-2">
+                            <div style="width: 90px; flex: 0 0 90px;">
+                                <label class="form-label small text-muted mb-1">Стр.</label>
+                                <input type="number"
+                                        name="Comments[${index}].PageNumber"
+                                        value=""
+                                        class="form-control form-control-sm comment-page-number" />
+                            </div>
+                            <div class="flex-grow-1">
+                                <label class="form-label small text-muted mb-1">Текст замечания</label>
+                                <textarea name="Comments[${index}].Text"
+                                            class="form-control form-control-sm comment-text"
+                                            rows="3"></textarea>
+                            </div>
+                        </div>
+
+                        <div class="small text-muted comment-template-label mt-2"></div>
+                    `;
+
+            wrapper.querySelector('.comment-template-id').value = templateId || '';
+            wrapper.querySelector('.comment-template-title').value = templateTitle || '';
+            wrapper.querySelector('.comment-page-number').value = pageNumber || '';
+            wrapper.querySelector('.comment-text').value = text || '';
+
+            const templateLabel = wrapper.querySelector('.comment-template-label');
+            if (templateLabel) {
+                templateLabel.textContent = templateTitle ? `Шаблон: ${templateTitle}` : '';
+            }
+
+            return wrapper;
+        }
+
+        function getPdfViewerWindow() {
+            if (!pdfFrame || !pdfFrame.contentWindow) {
+                return null;
+            }
+
+            try {
+                return pdfFrame.contentWindow;
+            } catch {
+                return null;
+            }
+        }
+
+        function getCurrentPdfPageNumber() {
+            const viewerWindow = getPdfViewerWindow();
+
+            if (!viewerWindow) {
+                return '';
+            }
+
+            try {
+                const app = viewerWindow.PDFViewerApplication;
+
+                if (app && Number.isInteger(app.page) && app.page > 0) {
+                    return app.page.toString();
+                }
+
+                if (app && app.pdfViewer && Number.isInteger(app.pdfViewer.currentPageNumber) && app.pdfViewer.currentPageNumber > 0) {
+                    return app.pdfViewer.currentPageNumber.toString();
+                }
+            } catch {
+                return '';
+            }
+
+            return '';
+        }
+
+        function getSelectedPdfText() {
+            const viewerWindow = getPdfViewerWindow();
+
+            if (!viewerWindow) {
+                return '';
+            }
+
+            try {
+                const selectedText = viewerWindow.getSelection
+                    ? viewerWindow.getSelection().toString()
+                    : '';
+
+                return normalizeSelectedPdfText(selectedText);
+            } catch {
+                return '';
+            }
+        }
+
+        function normalizeSelectedPdfText(value) {
+            if (!value) {
+                return '';
+            }
+
+            return value
+                .replace(/\u00A0/g, ' ')
+                .replace(/[ \t]+/g, ' ')
+                .replace(/\s*\n\s*/g, ' ')
+                .trim();
+        }
+
+        function buildCommentTextWithPdfQuote(baseText = '') {
+            const selectedText = getSelectedPdfText();
+
+            if (!selectedText) {
+                return baseText || '';
+            }
+
+            const quote = `Цитата: «${selectedText}»`;
+
+            if (!baseText) {
+                return `${quote}\n\n`;
+            }
+
+            return `${quote}\n\n${baseText}`;
+        }
+
+        function focusCreatedComment(item) {
+            const textarea = item.querySelector('.comment-text');
+
+            if (textarea) {
+                textarea.focus();
+                textarea.selectionStart = textarea.value.length;
+                textarea.selectionEnd = textarea.value.length;
+            }
+        }
+
+        if (templateSearch) {
+            templateSearch.addEventListener('input', function () {
+                const query = (this.value || '').toLowerCase();
+
+                templatePills.forEach(pill => {
+                    const title = (pill.getAttribute('data-template-title') || '').toLowerCase();
+                    const category = (pill.getAttribute('data-template-category') || '').toLowerCase();
+                    const text = (pill.getAttribute('data-template-text') || '').toLowerCase();
+
+                    const visible = title.includes(query) || category.includes(query) || text.includes(query);
+                    pill.style.display = visible ? '' : 'block';
+                    if (!visible) {
+                        pill.style.display = 'none';
+                    }
+                });
+            });
+        }
+
+        templatePills.forEach(pill => {
+            pill.addEventListener('click', function () {
+                templatePills.forEach(x => x.classList.remove('active'));
+
+                pill.classList.add('active');
+                currentTemplateId = pill.getAttribute('data-template-id') || '';
+                currentTemplateTitle = pill.getAttribute('data-template-title') || '';
+                currentTemplateText = pill.getAttribute('data-template-text') || '';
+                const currentTemplateCategory = pill.getAttribute('data-template-category') || '';
+
+                if (templateInlineCategory) {
+                    templateInlineCategory.textContent = currentTemplateCategory
+                        ? `Категория: ${currentTemplateCategory} • ${currentTemplateTitle}`
+                        : currentTemplateTitle;
+                }
+
+                if (templateInlineBody) {
+                    templateInlineBody.textContent = currentTemplateText || '—';
+                }
+
+                if (templateInlineAddBtn) {
+                    templateInlineAddBtn.disabled = isEditingBlocked || !currentTemplateText;
+                }
+
+                if (window.feather) feather.replace();
+            });
+        });
+
+        if (templateInlineAddBtn) {
+            templateInlineAddBtn.addEventListener('click', function () {
+                if (isEditingBlocked) return;
+                if (!commentsContainer || !currentTemplateText) return;
+
+                const pageNumber = getCurrentPdfPageNumber();
+                const text = buildCommentTextWithPdfQuote(currentTemplateText);
+
+                const item = createCommentItem(text, pageNumber, currentTemplateId, currentTemplateTitle);
+                commentsContainer.appendChild(item);
+                reindexComments();
+                focusCreatedComment(item);
+
+                if (window.feather) feather.replace();
+            });
+        }
+
+        if (addCommentBtn) {
+            addCommentBtn.addEventListener('click', function () {
+                if (isEditingBlocked) return;
+                if (!commentsContainer) return;
+
+                const pageNumber = getCurrentPdfPageNumber();
+                const text = buildCommentTextWithPdfQuote();
+
+                const item = createCommentItem(text, pageNumber);
+                commentsContainer.appendChild(item);
+                reindexComments();
+                focusCreatedComment(item);
+            });
+        }
+
+        if (commentsContainer) {
+            commentsContainer.addEventListener('click', function (event) {
+                if (isEditingBlocked) return;
+
+                const target = event.target;
+                if (!(target instanceof HTMLElement)) return;
+
+                const removeButton = target.closest('.remove-comment-btn');
+                if (!removeButton) return;
+
+                const commentItem = removeButton.closest('.comment-item');
+                if (commentItem) {
+                    commentItem.remove();
+                    reindexComments();
+                }
+            });
+        }
+
+        if (clearReplyBtn) {
+            clearReplyBtn.addEventListener('click', function () {
+                if (isEditingBlocked) return;
+                if (!replyText) return;
+                replyText.value = '';
+                syncReplyText();
+            });
+        }
+
+        if (commentsForm) {
+            commentsForm.addEventListener('submit', function () {
+                syncReplyText();
+            });
+        }
+
+        if (replyText) {
+            replyText.addEventListener('input', syncReplyText);
+            syncReplyText();
+        }
+
+        if (historyOffcanvas && pdfFrame) {
+            historyOffcanvas.addEventListener('show.bs.offcanvas', function () {
+                pdfFrame.style.pointerEvents = 'none';
+            });
+
+            historyOffcanvas.addEventListener('shown.bs.offcanvas', function () {
+                if (window.feather) feather.replace();
+            });
+
+            historyOffcanvas.addEventListener('hidden.bs.offcanvas', function () {
+                pdfFrame.style.pointerEvents = '';
+            });
+        }
+
+        initPdfLoadingOverlay();
+
+        updateEmptyCommentsState();
+        updateCommentsScrollState();
+
+        if (window.feather) feather.replace();
+    </script>
+}

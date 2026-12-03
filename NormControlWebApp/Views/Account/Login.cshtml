@@ -1,0 +1,99 @@
+@{
+    ViewData["Title"] = "Вход в систему";
+    var errorMessage = ViewBag.ErrorMessage as string;
+    var message = TempData["Message"] as string;
+    var loginValue = ViewBag.Login as string ?? string.Empty;
+}
+
+<div class="d-flex justify-content-center align-items-center" style="min-height: calc(100vh - 140px);">
+    <div class="card shadow-sm" style="max-width: 420px; width: 100%;">
+        <div class="card-body p-4">
+            <div class="text-center mb-3">
+                <div class="mb-2 d-inline-flex align-items-center justify-content-center"
+                     style="width: 52px; height: 52px; border-radius: 18px; background: linear-gradient(135deg, #1f2e78, #6366f1); color: #fff;">
+                    <i data-feather="shield"></i>
+                </div>
+                <h1 class="h5 mb-1">Система нормоконтроля</h1>
+                <div class="text-muted small">
+                    Вход для преподавателей и администраторов
+                </div>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(message))
+            {
+                <div class="alert alert-info small py-2">
+                    @message
+                </div>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(errorMessage))
+            {
+                <div class="alert alert-danger small py-2">
+                    @errorMessage
+                </div>
+            }
+
+            <form action="@(Context.Request.PathBase + "/Account/Login")"
+                  method="post"
+                  class="small"
+                  data-loading-form>
+                @Html.AntiForgeryToken()
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold small d-flex align-items-center">
+                        <i data-feather="user" class="me-1" style="width:14px;height:14px;"></i>
+                        Логин
+                    </label>
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text">
+                            <i data-feather="at-sign" style="width:14px;height:14px;"></i>
+                        </span>
+                        <input type="text"
+                               name="login"
+                               class="form-control"
+                               value="@loginValue"
+                               placeholder="reviewer"
+                               autocomplete="username"
+                               required />
+                    </div>
+                    <div class="form-text small">
+                        Используйте логин, предоставленный администратором.
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold small d-flex align-items-center">
+                        <i data-feather="lock" class="me-1" style="width:14px;height:14px;"></i>
+                        Пароль
+                    </label>
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text">
+                            <i data-feather="key" style="width:14px;height:14px;"></i>
+                        </span>
+                        <input type="password"
+                               name="password"
+                               class="form-control"
+                               placeholder="••••••••"
+                               autocomplete="current-password"
+                               required />
+                    </div>
+                </div>
+
+                <button type="submit"
+                        class="btn btn-primary w-100 btn-sm d-flex align-items-center justify-content-center mb-2"
+                        data-loading-text="Выполняется вход...">
+                    <i data-feather="log-in" class="me-1"></i>
+                    Войти в систему
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        if (window.feather) {
+            feather.replace();
+        }
+    </script>
+}

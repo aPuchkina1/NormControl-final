@@ -1,0 +1,30 @@
+.btn-loading {
+    pointer-events: none;
+}
+
+.pdf-viewer-container {
+    position: relative;
+    height: 100%;
+}
+
+.pdf-loading-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(248, 249, 250, .92);
+}
+
+.pdf-loading-box {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .75rem 1rem;
+    border-radius: .75rem;
+    background: #fff;
+    box-shadow: 0 .25rem 1rem rgba(0, 0, 0, .08);
+    font-size: .875rem;
+    color: #6c757d;
+}

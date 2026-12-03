@@ -1,0 +1,247 @@
+@model NormControlWebApp.Models.MailSettingsViewModel
+
+@{
+    ViewData["Title"] = "Настройка почтового ящика";
+    var message = TempData["Message"] as string;
+    var passwordPlaceholder = Model.Id.HasValue ? "Оставьте пустым, чтобы не менять пароль" : "Введите пароль";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h1 class="h4 mb-0 d-flex align-items-center">
+            <i data-feather="mail" class="me-2"></i>
+            Настройка почтового ящика
+        </h1>
+        <div class="text-muted small">
+            Подключение личной почты текущего пользователя
+        </div>
+    </div>
+
+    <a class="btn btn-outline-secondary btn-sm d-flex align-items-center"
+       asp-controller="Account" asp-action="Index">
+        <i data-feather="arrow-left" class="me-1"></i> Назад
+    </a>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <div class="alert alert-info shadow-sm mb-3">
+        @message
+    </div>
+}
+
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card shadow-sm">
+            <div class="card-header py-2">
+                <span class="fw-semibold d-flex align-items-center">
+                    <i data-feather="settings" class="me-1"></i>
+                    Параметры подключения
+                </span>
+            </div>
+
+            <div class="card-body">
+                <form method="post"
+                      asp-controller="Account"
+                      asp-action="MailSettings"
+                      data-loading-form>
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" asp-for="Id" />
+
+                    <div class="mb-3 mail-settings-field">
+                        <label asp-for="MailProviderId" class="form-label fw-semibold small"></label>
+                        <select asp-for="MailProviderId" class="form-select form-select-sm">
+                            <option value="">— Выберите сервис —</option>
+                            @foreach (var provider in Model.Providers)
+                            {
+                                <option value="@provider.Id">@provider.Name</option>
+                            }
+                        </select>
+                        <span asp-validation-for="MailProviderId" class="text-danger small"></span>
+                    </div>
+
+                    <div class="mb-3 mail-settings-field">
+                        <label asp-for="EmailAddress" class="form-label fw-semibold small">Адрес электронной почты</label>
+                        <input asp-for="EmailAddress"
+                               class="form-control form-control-sm"
+                               placeholder="reviewer@example.com" />
+                        <span asp-validation-for="EmailAddress" class="text-danger small"></span>
+                    </div>
+
+                    <div class="mb-3 mail-settings-field">
+                        <label asp-for="AppPassword" class="form-label fw-semibold small">Пароль</label>
+
+                        <div class="password-input-wrap position-relative">
+                            <input asp-for="AppPassword"
+                                   type="password"
+                                   class="form-control form-control-sm pe-5"
+                                   placeholder="@passwordPlaceholder" />
+
+                            <button type="button"
+                                    class="password-toggle-btn"
+                                    id="togglePasswordBtn">
+                                <i data-feather="eye" id="togglePasswordIcon" style="width:16px;height:16px;"></i>
+                            </button>
+                        </div>
+
+                        <span asp-validation-for="AppPassword" class="text-danger small d-block mt-1"></span>
+
+                        <div class="form-text" id="passwordHelpText">
+                            Введите адрес электронной почты и пароль приложения. При необходимости посмотрите гайд по подключению справа.
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-between">
+                        <button type="reset"
+                                class="btn btn-outline-secondary btn-sm">
+                            Очистить
+                        </button>
+
+                        <button type="submit"
+                                class="btn btn-primary btn-sm d-flex align-items-center"
+                                data-loading-text="Проверяем подключение...">
+                            <i data-feather="save" class="me-1"></i>
+                            Сохранить настройки
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card shadow-sm h-100">
+            <div class="card-header py-2">
+                <span class="fw-semibold d-flex align-items-center">
+                    <i data-feather="book-open" class="me-1"></i>
+                    Инструкция по подключению
+                </span>
+            </div>
+
+            <div class="card-body small">
+                <p class="text-muted">
+                    Для корректной работы системы необходимо выбрать почтовый сервис
+                    и указать данные личной учетной записи преподавателя.
+                </p>
+
+                <ul class="mb-3">
+                    <li><strong>Gmail</strong> – IMAP/SMTP через пароль приложения</li>
+                    <li><strong>Яндекс.Почта</strong> – IMAP/SMTP через пароль приложения</li>
+                    <li><strong>Mail.ru</strong> – IMAP/SMTP через пароль внешнего приложения</li>
+                    <li><strong>ULSTU</strong> – обычный пароль от email.ulstu.ru</li>
+                </ul>
+
+                <div class="text-muted">
+                    Если возникли ошибки подключения — проверьте,
+                    что используется именно пароль приложения, либо создайте пароль приложения заново.
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        const providerSelect = document.getElementById('MailProviderId');
+        const emailInput = document.getElementById('EmailAddress');
+        const passwordInput = document.getElementById('AppPassword');
+        const passwordHelpText = document.getElementById('passwordHelpText');
+        const togglePasswordBtn = document.getElementById('togglePasswordBtn');
+
+        function getSelectedProviderText() {
+            if (!providerSelect) return '';
+
+            const selectedOption = providerSelect.options[providerSelect.selectedIndex];
+            return selectedOption ? selectedOption.text.trim().toUpperCase() : '';
+        }
+
+        function getDomainByProvider(providerText) {
+            switch (providerText) {
+                case 'YANDEX':
+                    return '@@yandex.ru';
+                case 'GMAIL':
+                    return '@@gmail.com';
+                case 'MAIL.RU':
+                    return '@@mail.ru';
+                case 'ULSTU':
+                    return '@@ulstu.ru';
+                default:
+                    return '';
+            }
+        }
+
+        function updatePasswordHelpText() {
+            if (!passwordHelpText) return;
+
+            const providerText = getSelectedProviderText();
+            const hasExistingAccount = '@Model.Id.HasValue'.toLowerCase() === 'true';
+
+            if (providerText === 'ULSTU') {
+                passwordHelpText.textContent = hasExistingAccount
+                    ? 'Введите новый пароль только если хотите изменить сохраненный пароль от почты ULSTU.'
+                    : 'Введите адрес электронной почты ULSTU и обычный пароль от этой почты.';
+            } else {
+                passwordHelpText.textContent = hasExistingAccount
+                    ? 'Введите новый пароль приложения только если хотите изменить сохраненный пароль.'
+                    : 'Введите адрес электронной почты и пароль приложения. При необходимости посмотрите гайд по подключению справа.';
+            }
+        }
+
+        function updateEmailByProvider() {
+            if (!emailInput) return;
+
+            const providerText = getSelectedProviderText();
+            const domain = getDomainByProvider(providerText);
+
+            if (!domain)
+                return;
+
+            const currentValue = (emailInput.value || '').trim();
+
+            if (!currentValue) {
+                emailInput.value = domain;
+                return;
+            }
+
+            const atIndex = currentValue.indexOf('@@');
+
+            if (atIndex >= 0) {
+                const loginPart = currentValue.substring(0, atIndex).trim();
+                emailInput.value = loginPart + domain;
+            } else {
+                emailInput.value = currentValue + domain;
+            }
+        }
+
+        function togglePasswordVisibility() {
+            if (!passwordInput || !togglePasswordBtn) return;
+
+            const icon = document.getElementById('togglePasswordIcon');
+            const isPassword = passwordInput.type === 'password';
+
+            passwordInput.type = isPassword ? 'text' : 'password';
+
+            if (icon) {
+                icon.setAttribute('data-feather', isPassword ? 'eye-off' : 'eye');
+            }
+
+            if (window.feather) feather.replace();
+        }
+
+        if (providerSelect) {
+            providerSelect.addEventListener('change', function () {
+                updatePasswordHelpText();
+                updateEmailByProvider();
+            });
+
+            updatePasswordHelpText();
+        }
+
+        if (togglePasswordBtn) {
+            togglePasswordBtn.addEventListener('click', togglePasswordVisibility);
+        }
+
+        if (window.feather) feather.replace();
+    </script>
+}
